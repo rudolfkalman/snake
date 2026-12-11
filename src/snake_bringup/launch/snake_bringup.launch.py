@@ -206,10 +206,12 @@ def generate_launch_description():
 
         # GUIは理想系だけへJointStateをpublishする。
         # Gazebo実測の/joint_states_simとは分離し、二重publishを防ぐ。
+        # TF の時刻を他のノードとそろえるため、シミュレーション時刻を使う。
         Node(
             package='joint_state_publisher_gui',
             executable='joint_state_publisher_gui',
             name='jsp_gui',
+            parameters=[{'use_sim_time': True}],
             remappings=[('/joint_states', '/joint_states_ideal')],
             condition=UnlessCondition(controller_lift),
         ),
