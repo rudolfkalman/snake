@@ -16,6 +16,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <sensor_msgs/msg/joy.hpp>
+#include <snake_interfaces/msg/actuator_command.hpp>
 #include <std_msgs/msg/float64.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
@@ -126,6 +127,9 @@ public:
       create_pubs(lift_joints_, "cmd_pos");
     }
     create_pubs(wheel_joints_, "cmd_vel");
+    actuator_command_pub_ =
+      this->create_publisher<snake_interfaces::msg::ActuatorCommand>(
+        "/snake/actuator_command", 10);
 
     using Trigger = std_srvs::srv::Trigger;
     stairs_up_service_ = this->create_service<Trigger>(
@@ -597,7 +601,7 @@ private:
     }
   }
 
-  void publish_lift_commands()
+  void publish_lift_commands(snake_interfaces::msg::ActuatorCommand & command)
   {
     if (!control_lift_) {
       return;
@@ -609,24 +613,27 @@ private:
       }
       auto msg = std_msgs::msg::Float64();
       msg.data = lift_angles_[i];
+      command.lift_rad[i] = msg.data;
       publisher->second->publish(msg);
     }
   }
 
-  void publish_wheel_commands()
+  void publish_wheel_commands(snake_interfaces::msg::ActuatorCommand & command)
   {
-    for (const auto & name : wheel_joints_) {
+    for (size_t i = 0; i < wheel_joints_.size(); ++i) {
+      const auto & name = wheel_joints_[i];
       auto msg = std_msgs::msg::Float64();
       msg.data = (name.find("right") != std::string::npos) ? -current_speed_ :
         current_speed_;
+      command.wheel_rad_s[i] = msg.data;
       pubs_[name]->publish(msg);
     }
   }
 
-  void publish_steer_commands()
+  bool publish_steer_commands(snake_interfaces::msg::ActuatorCommand & command)
   {
     if (!steering_geometry_ready_) {
-      return;
+      return false;
     }
 
     // 離散的な一定曲率モデル:
@@ -645,8 +652,10 @@ private:
 
       auto msg = std_msgs::msg::Float64();
       msg.data = std::clamp(curvature * steer_arc_lengths_[i], lower, upper);
+      command.steer_rad[i] = msg.data;
       pubs_[steer_joints_[i]]->publish(msg);
     }
+    return true;
   }
 
   void timer_callback()
@@ -720,9 +729,15 @@ private:
     }
 
     // robot_descriptionの受信状態に関係なく安全停止できるようwheelは配信する。
-    publish_wheel_commands();
-    publish_steer_commands();
-    publish_lift_commands();
+    snake_interfaces::msg::ActuatorCommand command;
+    command.joy_fresh = joy_fresh;
+    publish_wheel_commands(command);
+    const bool steer_ready = publish_steer_commands(command);
+    publish_lift_commands(command);
+    // A complete command needs steering geometry and active lift control.
+    if (steer_ready && control_lift_) {
+      actuator_command_pub_->publish(command);
+    }
   }
 
   // メンバ変数
@@ -731,6 +746,8 @@ private:
     target_frames_;
   std::map<std::string, rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr>
   pubs_;
+  rclcpp::Publisher<snake_interfaces::msg::ActuatorCommand>::SharedPtr
+    actuator_command_pub_;
   rclcpp::Subscription<sensor_msgs::msg::Joy>::SharedPtr joy_sub_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr
     joint_state_sub_;

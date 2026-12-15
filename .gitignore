@@ -54,3 +54,6 @@ venv.bak/
 # bak
 *.bak
 *.backup
+
+AGENTS.md
+C2E_ROS2_IMPLEMENTATION_PLAN.md
