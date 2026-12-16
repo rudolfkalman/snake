@@ -8,6 +8,10 @@ RUN apt-get update && apt-get install -y \
     python3-full \
     python3-venv \
     python3-pip \
+    python3-pyside6.qtwidgets \
+    python3-pyside6.qtcore \
+    python3-pyside6.qtgui \
+    python3-opencv \
     ros-jazzy-cartographer \
     ros-jazzy-cartographer-ros \
     ros-jazzy-cartographer-rviz \

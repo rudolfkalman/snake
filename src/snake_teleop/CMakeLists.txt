@@ -26,6 +26,18 @@ target_include_directories(stair_gait PUBLIC
   $<INSTALL_INTERFACE:include>
 )
 
+add_executable(c2e_sender_node src/c2e_sender_node.cpp)
+ament_target_dependencies(c2e_sender_node
+  rclcpp
+  sensor_msgs
+  std_msgs
+)
+
+install(TARGETS
+  c2e_sender_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 add_executable(snake_controller src/snake_controller.cpp)
 target_compile_features(snake_controller PUBLIC cxx_std_17)
 target_include_directories(snake_controller PRIVATE include)
