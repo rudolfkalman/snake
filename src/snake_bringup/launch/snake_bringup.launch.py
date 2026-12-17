@@ -27,6 +27,7 @@ def generate_launch_description():
     spawn_z = LaunchConfiguration('spawn_z')
     spawn_yaw = LaunchConfiguration('spawn_yaw')
     stair_wheel_speed = LaunchConfiguration('stair_wheel_speed')
+    joy_timeout = LaunchConfiguration('joy_timeout')
 
     robot_description_content = Command(['xacro ', xacro_file])
 
@@ -83,6 +84,11 @@ def generate_launch_description():
             'stair_wheel_speed',
             default_value='3.0',
             description='Central-stair wheel speed [rad/s].',
+        ),
+        DeclareLaunchArgument(
+            'joy_timeout',
+            default_value='0.25',
+            description='Maximum age of Joy input for snake_controller [s].',
         ),
         set_gz_resource_path,
         gazebo,
@@ -192,6 +198,7 @@ def generate_launch_description():
                 'stair_wheel_speed': ParameterValue(
                     stair_wheel_speed, value_type=float
                 ),
+                'joy_timeout': ParameterValue(joy_timeout, value_type=float),
             }]
         ),
 
