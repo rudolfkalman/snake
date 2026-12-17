@@ -118,32 +118,6 @@
   <collision><origin xyz="-0.514986 -0.0425 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw1_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
 </link>
 
-<link name="base2_1">
-  <xacro:scaled_inertial xyz="0.0445 0.0026 -0.0416" rpy="0 0 0" mass="6.9808" ixx="0.0076" iyy="0.0154" izz="0.0163" ixy="-7.3e-05" iyz="1.2e-05" ixz="0.0011"/>
-  <visual><origin xyz="-0.629986 -0.045 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base2_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.629986 -0.045 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base2_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_left2_1">
-  <xacro:scaled_inertial xyz="0 -0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-0.643291 -0.0 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left2_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.643291 -0.0 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left2_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_right2_1">
-  <xacro:scaled_inertial xyz="0 0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-0.643291 -0.095 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right2_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.643291 -0.095 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right2_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm_pitch2_1">
-  <xacro:scaled_inertial xyz="0.0843 -0.0290 0.0023" rpy="0 0 0" mass="5.2856" ixx="0.00839" iyy="0.007991" izz="0.011518" ixy="0.002081" iyz="2.5e-05" ixz="-3.6e-05"/>
-  <visual><origin xyz="-0.727 -0.095 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch2_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.727 -0.095 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch2_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm-yaw2_1">
-  <xacro:scaled_inertial xyz="0.0568 0.0024 0.0153" rpy="0 0 0" mass="2.0184" ixx="0.001234" iyy="0.004464" izz="0.005562" ixy="-4e-06" iyz="-1e-06" ixz="-5.5e-05"/>
-  <visual><origin xyz="-0.839986 -0.045 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw2_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.839986 -0.045 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw2_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-
 <link name="base3_1">
   <xacro:scaled_inertial xyz="0.0445 0.0026 -0.0416" rpy="0 0 0" mass="6.9808" ixx="0.0076" iyy="0.0154" izz="0.0163" ixy="-7.3e-05" iyz="1.2e-05" ixz="0.0011"/>
   <visual><origin xyz="-0.954986 -0.0475 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base3_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
@@ -226,13 +200,7 @@
 <joint name="wheel_left1" type="continuous"><origin xyz="0.013305 0.05 -0.06"/><parent link="base1_1"/><child link="wheel_right1_1"/><axis xyz="0.0 1.0 0.0"/></joint>
 <joint name="lift1" type="revolute"><origin xyz="0.097014 0.05 -0.046108"/><parent link="base1_1"/><child link="arm_pitch1_1"/><axis xyz="0.0 1.0 0.0"/><limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
 <joint name="steer1" type="revolute"><origin xyz="0.112986 -0.05 0.044108"/><parent link="arm_pitch1_1"/><child link="arm-yaw1_1"/><axis xyz="0.0 0.0 1.0"/><limit lower="-1.5708" upper="1.5708" effort="${servo_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="Rigid_4" type="fixed"><origin xyz="0.115 0.0025 0.002"/><parent link="arm-yaw1_1"/><child link="base2_1"/></joint>
-
-<joint name="wheel_right2" type="continuous"><origin xyz="0.013305 -0.045 -0.06"/><parent link="base2_1"/><child link="wheel_left2_1"/><axis xyz="0.0 -1.0 0.0"/></joint>
-<joint name="wheel_left2" type="continuous"><origin xyz="0.013305 0.05 -0.06"/><parent link="base2_1"/><child link="wheel_right2_1"/><axis xyz="0.0 1.0 0.0"/></joint>
-<joint name="lift2" type="revolute"><origin xyz="0.097014 0.05 -0.046108"/><parent link="base2_1"/><child link="arm_pitch2_1"/><axis xyz="0.0 1.0 0.0"/><limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="steer2" type="revolute"><origin xyz="0.112986 -0.05 0.044108"/><parent link="arm_pitch2_1"/><child link="arm-yaw2_1"/><axis xyz="0.0 0.0 1.0"/><limit lower="-1.5708" upper="1.5708" effort="${servo_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="Rigid_5" type="fixed"><origin xyz="0.115 0.0025 0.002"/><parent link="arm-yaw2_1"/><child link="base3_1"/></joint>
+<joint name="Rigid_4" type="fixed"><origin xyz="0.115 0.0025 0.002"/><parent link="arm-yaw1_1"/><child link="base3_1"/></joint>
 
 <joint name="wheel_right3" type="continuous"><origin xyz="0.013305 -0.045 -0.06"/><parent link="base3_1"/><child link="wheel_left3_1"/><axis xyz="0.0 -1.0 0.0"/></joint>
 <joint name="wheel_left3" type="continuous"><origin xyz="0.013305 0.05 -0.06"/><parent link="base3_1"/><child link="wheel_right3_1"/><axis xyz="0.0 1.0 0.0"/></joint>
@@ -273,13 +241,11 @@
 
 <xacro:gz_joint_ctrl name="lift_base" command_effort="${lift_stall_torque_nm}"/><xacro:gz_joint_ctrl name="steer_base" command_effort="${servo_stall_torque_nm}"/>
 <xacro:gz_joint_ctrl name="lift1" command_effort="${lift_stall_torque_nm}"/><xacro:gz_joint_ctrl name="steer1" command_effort="${servo_stall_torque_nm}"/>
-<xacro:gz_joint_ctrl name="lift2" command_effort="${lift_stall_torque_nm}"/><xacro:gz_joint_ctrl name="steer2" command_effort="${servo_stall_torque_nm}"/>
 <xacro:gz_joint_ctrl name="lift3" command_effort="${lift_stall_torque_nm}"/><xacro:gz_joint_ctrl name="steer3" command_effort="${servo_stall_torque_nm}"/>
 <xacro:gz_joint_ctrl name="lift4" command_effort="${lift_stall_torque_nm}"/><xacro:gz_joint_ctrl name="steer4" command_effort="${servo_stall_torque_nm}"/>
 
 <xacro:apply_rubber name="wheel_left_start_1"/><xacro:apply_rubber name="wheel_right_start_1"/>
 <xacro:apply_rubber name="wheel_left1_1"/><xacro:apply_rubber name="wheel_right1_1"/>
-<xacro:apply_rubber name="wheel_left2_1"/><xacro:apply_rubber name="wheel_right2_1"/>
 <xacro:apply_rubber name="wheel_left3_1"/><xacro:apply_rubber name="wheel_right3_1"/>
 <xacro:apply_rubber name="wheel_left4_1"/><xacro:apply_rubber name="wheel_right4_1"/>
 <xacro:apply_rubber name="wheel_left_end_1"/><xacro:apply_rubber name="wheel_right_end_1"/>
@@ -288,7 +254,6 @@
 <xacro:apply_plastic name="arm_pitch_start_1" color="Orange"/>
 <xacro:apply_plastic name="arm-yaw_start_1" color="Grey"/>
 <xacro:apply_plastic name="base1_1" color="Grey"/><xacro:apply_plastic name="arm_pitch1_1" color="Orange"/><xacro:apply_plastic name="arm-yaw1_1" color="Grey"/>
-<xacro:apply_plastic name="base2_1" color="Grey"/><xacro:apply_plastic name="arm_pitch2_1" color="Orange"/><xacro:apply_plastic name="arm-yaw2_1" color="Grey"/>
 <xacro:apply_plastic name="base3_1" color="Grey"/><xacro:apply_plastic name="arm_pitch3_1" color="Orange"/><xacro:apply_plastic name="arm-yaw3_1" color="Grey"/>
 <xacro:apply_plastic name="base4_1" color="Grey"/><xacro:apply_plastic name="arm_pitch4_1" color="Orange"/><xacro:apply_plastic name="arm-yaw4_1" color="Grey"/>
 <xacro:apply_plastic name="base_end_1" color="Grey"/>
@@ -305,7 +270,6 @@
 
 <xacro:gz_wheel_ctrl name="wheel_left_base"/><xacro:gz_wheel_ctrl name="wheel_right_base"/>
 <xacro:gz_wheel_ctrl name="wheel_left1"/><xacro:gz_wheel_ctrl name="wheel_right1"/>
-<xacro:gz_wheel_ctrl name="wheel_left2"/><xacro:gz_wheel_ctrl name="wheel_right2"/>
 <xacro:gz_wheel_ctrl name="wheel_left3"/><xacro:gz_wheel_ctrl name="wheel_right3"/>
 <xacro:gz_wheel_ctrl name="wheel_left4"/><xacro:gz_wheel_ctrl name="wheel_right4"/>
 <xacro:gz_wheel_ctrl name="wheel_left_end"/><xacro:gz_wheel_ctrl name="wheel_right_end"/>
@@ -380,7 +344,6 @@
 
 <xacro:add_ground_sensors link_name="base_start_1" topic_id="start"/>
 <xacro:add_ground_sensors link_name="base1_1" topic_id="1"/>
-<xacro:add_ground_sensors link_name="base2_1" topic_id="2"/>
 <xacro:add_ground_sensors link_name="base3_1" topic_id="3"/>
 <xacro:add_ground_sensors link_name="base4_1" topic_id="4"/>
 <xacro:add_ground_sensors link_name="base_end_1" topic_id="end"/>

@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>snake_control_ui</name>
+  <version>0.1.0</version>
+  <description>Qt 5 teleoperation and front servo controls for the snake.</description>
+  <maintainer email="ubuntu@todo.todo">ubuntu</maintainer>
+  <license>TODO</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

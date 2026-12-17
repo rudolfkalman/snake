@@ -1,0 +1,248 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="snake_robot">
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/base_link.stl" />
+      </geometry>
+      <material name="mat_base_link">
+        <color rgba="0.72 0.76 0.8 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="pitch_link_1">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/pitch_link_1.stl" />
+      </geometry>
+      <material name="mat_pitch_link_1">
+        <color rgba="0.72 0.76 0.8 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="yaw_link_1">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/yaw_link_1.stl" />
+      </geometry>
+      <material name="mat_yaw_link_1">
+        <color rgba="0.72 0.76 0.8 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="pitch_link_2">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/pitch_link_2.stl" />
+      </geometry>
+      <material name="mat_pitch_link_2">
+        <color rgba="0.72 0.76 0.8 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="yaw_link_2">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/yaw_link_2.stl" />
+      </geometry>
+      <material name="mat_yaw_link_2">
+        <color rgba="0.72 0.76 0.8 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="pitch_link_3">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/pitch_link_3.stl" />
+      </geometry>
+      <material name="mat_pitch_link_3">
+        <color rgba="0.72 0.76 0.8 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="yaw_link_3">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/yaw_link_3.stl" />
+      </geometry>
+      <material name="mat_yaw_link_3">
+        <color rgba="0.72 0.76 0.8 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="pitch_link_4">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/pitch_link_4.stl" />
+      </geometry>
+      <material name="mat_pitch_link_4">
+        <color rgba="0.72 0.76 0.8 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="yaw_link_4">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/yaw_link_4.stl" />
+      </geometry>
+      <material name="mat_yaw_link_4">
+        <color rgba="0.72 0.76 0.8 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="axle_link_1">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/axle_link_1.stl" />
+      </geometry>
+      <material name="mat_axle_link_1">
+        <color rgba="0.18 0.18 0.18 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="axle_link_2">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/axle_link_2.stl" />
+      </geometry>
+      <material name="mat_axle_link_2">
+        <color rgba="0.18 0.18 0.18 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="axle_link_3">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/axle_link_3.stl" />
+      </geometry>
+      <material name="mat_axle_link_3">
+        <color rgba="0.18 0.18 0.18 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="axle_link_4">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/axle_link_4.stl" />
+      </geometry>
+      <material name="mat_axle_link_4">
+        <color rgba="0.18 0.18 0.18 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="axle_link_5">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="package://snake_description_real/meshes/axle_link_5.stl" />
+      </geometry>
+      <material name="mat_axle_link_5">
+        <color rgba="0.18 0.18 0.18 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="pitch_joint_1" type="revolute">
+    <parent link="base_link" />
+    <child link="pitch_link_1" />
+    <origin xyz="-0.085 0.0245 0.025" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.57079632679" upper="1.57079632679" effort="1" velocity="1" />
+  </joint>
+  <joint name="yaw_joint_1" type="revolute">
+    <parent link="pitch_link_1" />
+    <child link="yaw_link_1" />
+    <origin xyz="-0.11647396024 -0.025033 0.0277001572878" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.57079632679" upper="1.57079632679" effort="1" velocity="1" />
+  </joint>
+  <joint name="pitch_joint_2" type="revolute">
+    <parent link="yaw_link_1" />
+    <child link="pitch_link_2" />
+    <origin xyz="-0.196022284767 -0.0244966235815 -0.0280999999998" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.57079632679" upper="1.57079632679" effort="1" velocity="1" />
+  </joint>
+  <joint name="yaw_joint_2" type="revolute">
+    <parent link="pitch_link_2" />
+    <child link="yaw_link_2" />
+    <origin xyz="-0.1165 0.025033 0.0398000000001" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.57079632679" upper="1.57079632679" effort="1" velocity="1" />
+  </joint>
+  <joint name="pitch_joint_3" type="revolute">
+    <parent link="yaw_link_2" />
+    <child link="pitch_link_3" />
+    <origin xyz="-0.196022284767 0.0270533764185 -0.0397999999998" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-1.57079632679" upper="1.57079632679" effort="1" velocity="1" />
+  </joint>
+  <joint name="yaw_joint_3" type="revolute">
+    <parent link="pitch_link_3" />
+    <child link="yaw_link_3" />
+    <origin xyz="-0.1165 -0.027583 0.0398000000001" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.57079632679" upper="1.57079632679" effort="1" velocity="1" />
+  </joint>
+  <joint name="pitch_joint_4" type="revolute">
+    <parent link="yaw_link_3" />
+    <child link="pitch_link_4" />
+    <origin xyz="-0.196022284767 -0.0270466235815 -0.0397999999998" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.57079632679" upper="1.57079632679" effort="1" velocity="1" />
+  </joint>
+  <joint name="yaw_joint_4" type="revolute">
+    <parent link="pitch_link_4" />
+    <child link="yaw_link_4" />
+    <origin xyz="-0.1165 0.027583 0.0398000000001" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.57079632679" upper="1.57079632679" effort="1" velocity="1" />
+  </joint>
+  <joint name="wheel_joint_1" type="continuous">
+    <parent link="base_link" />
+    <child link="axle_link_1" />
+    <origin xyz="0.0045 -0.0435 0.025" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit effort="1" velocity="1" />
+  </joint>
+  <joint name="wheel_joint_2" type="continuous">
+    <parent link="yaw_link_1" />
+    <child link="axle_link_2" />
+    <origin xyz="-0.106522284767 -0.0434966235815 -0.0280999999999" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit effort="1" velocity="1" />
+  </joint>
+  <joint name="wheel_joint_3" type="continuous">
+    <parent link="yaw_link_2" />
+    <child link="axle_link_3" />
+    <origin xyz="-0.106522284767 -0.0434966235815 -0.0397999999999" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit effort="1" velocity="1" />
+  </joint>
+  <joint name="wheel_joint_4" type="continuous">
+    <parent link="yaw_link_3" />
+    <child link="axle_link_4" />
+    <origin xyz="-0.106522284767 -0.0434966235815 -0.0397999999999" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit effort="1" velocity="1" />
+  </joint>
+  <joint name="wheel_joint_5" type="continuous">
+    <parent link="yaw_link_4" />
+    <child link="axle_link_5" />
+    <origin xyz="-0.1065 -0.0435 -0.0396000911503" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit effort="1" velocity="1" />
+  </joint>
+</robot>

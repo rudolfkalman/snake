@@ -8,7 +8,7 @@
 namespace snake_teleop
 {
 
-constexpr std::size_t kLiftJointCount = 5;
+constexpr std::size_t kLiftJointCount = 4;
 constexpr std::size_t kModuleCount = kLiftJointCount + 1;
 
 enum class StairDirection { Up, Down };

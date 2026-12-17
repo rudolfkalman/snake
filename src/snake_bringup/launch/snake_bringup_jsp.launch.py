@@ -9,7 +9,7 @@ snake_bringup.launch.py の JSP 版です。GUI のスライダーで決めた l
 - snake_controller と joy_node は起動しない。snake_controller も steer / lift に
   指令を出すため、同時に動かすと指令が競合する。
 - jsp_gui の値は /joint_states_ideal に出る。rsp_ideal が ideal/ の TF に変換し、
-  jsp_gui_bridge（sim_snake_teleop）が lift* / steer* を
+  jsp_gui_bridge（sim_snake_teleop）が lift* だけを
   /model/snake/joint/<joint>/cmd_pos へ転送する。
 - 車輪には指令を送らない（Gazebo 側の速度指令は 0 rad/s のまま）。GUI の車輪
   スライダーは ideal/ 系の TF にだけ反映され、Gazebo の機体は動かない。
@@ -30,15 +30,15 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 # GUI から Gazebo へ転送する関節名の接頭辞
-JSP_JOINT_PREFIXES = ['lift', 'steer']
+JSP_JOINT_PREFIXES = ['lift']
 
 BODY_JOINTS = [
-    'lift_base', 'steer_base', 'lift1', 'steer1', 'lift2', 'steer2',
+    'lift_base', 'steer_base', 'lift1', 'steer1',
     'lift3', 'steer3', 'lift4', 'steer4',
 ]
 WHEEL_JOINTS = [
     'wheel_left_base', 'wheel_right_base', 'wheel_left1', 'wheel_right1',
-    'wheel_left2', 'wheel_right2', 'wheel_left3', 'wheel_right3',
+    'wheel_left3', 'wheel_right3',
     'wheel_left4', 'wheel_right4', 'wheel_left_end', 'wheel_right_end',
 ]
 
@@ -203,7 +203,7 @@ def generate_launch_description():
             remappings=[('/joint_states', '/joint_states_ideal')],
         ),
 
-        # GUI の lift / steer を Gazebo の位置指令へ転送する
+        # GUI の lift だけを Gazebo の位置指令へ転送する
         Node(
             package='sim_snake_teleop',
             executable='sim_snake_teleop',
