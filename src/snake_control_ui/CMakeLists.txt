@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.8)
+project(snake_control_ui)
+
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(Qt5 REQUIRED COMPONENTS Widgets)
+
+add_executable(snake_control_ui src/main.cpp)
+target_compile_features(snake_control_ui PRIVATE cxx_std_17)
+target_link_libraries(snake_control_ui Qt5::Widgets)
+ament_target_dependencies(snake_control_ui rclcpp sensor_msgs std_msgs)
+install(TARGETS snake_control_ui DESTINATION lib/${PROJECT_NAME})
+ament_package()

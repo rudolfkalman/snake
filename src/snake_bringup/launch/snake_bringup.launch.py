@@ -55,12 +55,12 @@ def generate_launch_description():
     ]
     
     # 2. 体の関節 (10個)
-    body_joints = ['lift_base', 'steer_base', 'lift1', 'steer1', 'lift2', 'steer2', 'lift3', 'steer3', 'lift4', 'steer4']
+    body_joints = ['lift_base', 'steer_base', 'lift1', 'steer1', 'lift3', 'steer3', 'lift4', 'steer4']
     for j in body_joints:
         bridge_args.append(f'/model/snake/joint/{j}/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double')
 
     # 3. タイヤの関節 (12個)
-    wheel_joints = ['wheel_left_base', 'wheel_right_base', 'wheel_left1', 'wheel_right1', 'wheel_left2', 'wheel_right2', 'wheel_left3', 'wheel_right3', 'wheel_left4', 'wheel_right4', 'wheel_left_end', 'wheel_right_end']
+    wheel_joints = ['wheel_left_base', 'wheel_right_base', 'wheel_left1', 'wheel_right1', 'wheel_left3', 'wheel_right3', 'wheel_left4', 'wheel_right4', 'wheel_left_end', 'wheel_right_end']
     for w in wheel_joints: 
         bridge_args.append(f'/model/snake/joint/{w}/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double')
         

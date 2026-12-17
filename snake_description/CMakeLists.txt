@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.8)
+project(snake_description_real)
+find_package(ament_cmake REQUIRED)
+install(DIRECTORY meshes DESTINATION share/${PROJECT_NAME})
+install(FILES snake.urdf snake_ros.urdf DESTINATION share/${PROJECT_NAME})
+ament_package()

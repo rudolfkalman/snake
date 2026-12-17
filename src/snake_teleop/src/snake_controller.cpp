@@ -86,18 +86,19 @@ public:
         joy_received_ = true;
         });
     // コンストラクタ内に追加
-    lift_angles_.assign(5, 0.0); // 最初は全部 0.0（水平）
+    lift_angles_.assign(snake_teleop::kLiftJointCount, 0.0); // 最初は全部 0.0（水平）
 
     // --- 2. ジョイント・フレーム定義 ---
-    steer_joints_ = {"steer_base", "steer1", "steer2", "steer3", "steer4"};
-    lift_joints_ = {"lift_base", "lift1", "lift2", "lift3", "lift4"};
+    steer_joints_ = this->declare_parameter<std::vector<std::string>>(
+      "steer_joint_names", {"steer_base", "steer1", "steer3", "steer4"});
+    lift_joints_ = {"lift_base", "lift1", "lift3", "lift4"};
     wheel_joints_ = {"wheel_left_base", "wheel_right_base", "wheel_left1",
-      "wheel_right1", "wheel_left2", "wheel_right2",
+      "wheel_right1",
       "wheel_left3", "wheel_right3", "wheel_left4",
       "wheel_right4", "wheel_left_end", "wheel_right_end"};
-    target_frames_ = {"sim/arm-yaw_start_1", "sim/arm-yaw1_1",
-      "sim/arm-yaw2_1", "sim/arm-yaw3_1",
-      "sim/arm-yaw4_1", "sim/base_end_1"};
+    target_frames_ = this->declare_parameter<std::vector<std::string>>(
+      "steer_target_frames", {"sim/arm-yaw_start_1", "sim/arm-yaw1_1",
+        "sim/arm-yaw3_1", "sim/arm-yaw4_1", "sim/base_end_1"});
 
     // robot_state_publisherのlatched topicからURDFを受け取り、一定曲率制御で
     // 使うsteer間隔と関節可動範囲をモデルそのものから一度だけ算出する。
@@ -484,10 +485,10 @@ private:
     RCLCPP_INFO(
         this->get_logger(),
         "Loaded constant-curvature steer pitches from robot_description: "
-        "[%.6f, %.6f, %.6f, %.6f, %.6f] m "
+        "[%.6f, %.6f, %.6f, %.6f] m "
         "(chain total %.6f m, full-stick curvature %.6f 1/m)",
         steer_arc_lengths_[0], steer_arc_lengths_[1], steer_arc_lengths_[2],
-        steer_arc_lengths_[3], steer_arc_lengths_[4], total_length,
+        steer_arc_lengths_[3], total_length,
         max_steer_angle_rad_ / reference_steer_pitch_);
   }
 
@@ -558,7 +559,9 @@ private:
     }
 
     if (buttons[5] == 1 && r1_ready_) {
-      target_lift_idx_ = std::min(target_lift_idx_ + 1, 4);
+      target_lift_idx_ = std::min(
+        target_lift_idx_ + 1,
+        static_cast<int>(snake_teleop::kLiftJointCount) - 1);
       r1_ready_ = false;
       RCLCPP_INFO(this->get_logger(), "Selected Lift: %d", target_lift_idx_);
     } else if (buttons[5] == 0) {
@@ -597,7 +600,7 @@ private:
     lift_angles_[target_lift_idx_] =
       std::clamp(lift_angles_[target_lift_idx_], -1.2, 1.2);
     if (buttons[3] == 1) {
-      lift_angles_.assign(5, 0.0);
+      lift_angles_.assign(snake_teleop::kLiftJointCount, 0.0);
     }
   }
 
@@ -789,7 +792,7 @@ private:
   bool control_lift_ = true;
   bool joint_state_received_ = false;
   bool wheel_odometry_received_ = false;
-  int target_lift_idx_ = 0;         // 現在選択中の Lift 関節 (0~4)
+  int target_lift_idx_ = 0;         // 現在選択中の Lift 関節 (0~3)
   std::vector<double> lift_angles_; // 各 Lift 関節の現在の角度（5個分）
   bool l1_ready_ = true;            // ボタン押しっぱなし防止用
   bool r1_ready_ = true;
