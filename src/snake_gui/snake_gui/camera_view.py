@@ -2,9 +2,9 @@ import os
 import threading
 import time
 import cv2
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QImage, QPixmap
-from PySide6.QtWidgets import (
+from PyQt5.QtCore import Qt, QThread, pyqtSignal as Signal
+from PyQt5.QtGui import QImage, QPixmap
+from PyQt5.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,

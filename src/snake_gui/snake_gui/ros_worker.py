@@ -1,5 +1,5 @@
 import math
-from PySide6.QtCore import QThread, Signal
+from PyQt5.QtCore import QThread, pyqtSignal as Signal
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Imu
