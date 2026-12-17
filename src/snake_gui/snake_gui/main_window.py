@@ -1,6 +1,6 @@
 import sys
 from PyQt5.QtCore import QTimer, Qt
-from PyQt5.QtGui import QFont
+from PyQt5.QtGui import QFont, QImage, QPixmap
 from PyQt5.QtWidgets import (
     QApplication,
     QDialog,
@@ -233,13 +233,17 @@ class MainWindow(QMainWindow):
     camera_l.addWidget(self.camera_view, 1)
     media_row.addWidget(camera, 2)
 
-    lidar, lidar_l = panel("3D LiDAR・CANモニタ", QSizePolicy.Expanding)
-    self.lidar_view = self.placeholder("CAN SNAPSHOT / LIDAR\nAWAITING DATA")
+    lidar, lidar_l = panel("Livox MID-360・点群 / CAN", QSizePolicy.Expanding)
+    self.lidar_view = self.placeholder("LIVOX MID-360\nWAITING FOR POINT CLOUD")
     lidar_l.addWidget(self.lidar_view, 1)
-    self.lidar_info = QLabel("点群・CAN受信状態  //  LINK NOT ESTABLISHED")
+    self.lidar_info = QLabel("PointCloud2: /livox/lidar // WAITING")
     self.lidar_info.setObjectName("muted")
     self.lidar_info.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
     lidar_l.addWidget(self.lidar_info)
+    self.can_info = QLabel("CAN Snapshot: WAITING")
+    self.can_info.setObjectName("muted")
+    self.can_info.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+    lidar_l.addWidget(self.can_info)
     media_row.addWidget(lidar, 1)
     main.addLayout(media_row, 1)
 
@@ -348,6 +352,7 @@ class MainWindow(QMainWindow):
     self.ros.c2e_connected.connect(self.on_c2e_status)
     self.ros.attitude_updated.connect(self.on_attitude_updated)
     self.ros.snapshot_received.connect(self.on_snapshot_received)
+    self.ros.lidar_image_ready.connect(self.on_lidar_updated)
     self.ros.start()
 
     self.countdown = QTimer(self)
@@ -365,14 +370,12 @@ class MainWindow(QMainWindow):
         self.connection_label.setStyleSheet(
             "color: #4ade80; font-weight: 800; letter-spacing: 1px;"
         )
-        self.lidar_info.setText("C2E通信確立  //  ECHO & CAN SNAPSHOT OK")
         self.log("C2EマイコンとのUDP通信が確立されました。")
       else:
         self.connection_label.setText("● C2E / OFFLINE")
         self.connection_label.setStyleSheet(
             "color: #ef4444; font-weight: 800; letter-spacing: 1px;"
         )
-        self.lidar_info.setText("点群・CAN受信状態  //  LINK LOST")
         self.log("警告：C2Eマイコンからの応答が途絶えました。")
 
   def on_attitude_updated(self, roll: float, pitch: float, yaw: float):
@@ -386,10 +389,8 @@ class MainWindow(QMainWindow):
   def on_snapshot_received(self, data: bytes):
     # 46バイトのCAN Snapshotから先頭バイトやID情報を簡易表示
     hex_preview = " ".join(f"{b:02X}" for b in data[:12])
-    self.lidar_view.setText(
-        f"CAN SNAPSHOT ACTIVE (46B)\n"
-        f"HEADER: {hex_preview} ...\n"
-        f"LINK: 192.168.1.107:5001"
+    self.can_info.setText(
+      f"CAN Snapshot: ACTIVE (46B) // {hex_preview} ..."
     )
 
   # ---- 部品 -----------------------------------------------------
@@ -507,6 +508,18 @@ class MainWindow(QMainWindow):
     self.camera_view.stop(message=None)
     self.ros.stop()
     super().closeEvent(event)
+
+  def on_lidar_updated(self, qimg: QImage, num_pts: int):
+    pix = QPixmap.fromImage(qimg)
+    scaled = pix.scaled(
+      self.lidar_view.size(),
+      Qt.KeepAspectRatio,
+      Qt.FastTransformation,
+    )
+    self.lidar_view.setPixmap(scaled)
+    self.lidar_info.setText(
+      f"Livox MID-360 ACTIVE // {num_pts} points (±6 m top-down)"
+    )
 
 
 def main():

@@ -1,8 +1,10 @@
 import math
+import numpy as np
 from PyQt5.QtCore import QThread, pyqtSignal as Signal
+from PyQt5.QtGui import QImage
 import rclpy
-from rclpy.node import Node
-from sensor_msgs.msg import Imu
+from sensor_msgs.msg import Imu, PointCloud2
+from sensor_msgs_py import point_cloud2
 from std_msgs.msg import Bool, Int32, String, UInt8MultiArray
 
 
@@ -29,6 +31,7 @@ class RosBridgeWorker(QThread):
   c2e_connected = Signal(bool)
   attitude_updated = Signal(float, float, float)
   snapshot_received = Signal(bytes)
+  lidar_image_ready = Signal(QImage, int)  # (俯瞰マップ画像, 点数)
   log_received = Signal(str)
 
   def __init__(self):
@@ -49,10 +52,16 @@ class RosBridgeWorker(QThread):
     self.node.create_subscription(
         Bool, "/c2e/link_status", self._on_link_status, 10
     )
-    self.node.create_subscription(Imu, "/imu/data", self._on_imu, 10)
     self.node.create_subscription(
         UInt8MultiArray, "/c2e/can_snapshot", self._on_snapshot, 10
     )
+    # Livox Mid-360 内蔵IMU & 点群
+    self.node.create_subscription(Imu, "/livox/imu", self._on_imu, 10)
+    self.node.create_subscription(
+        PointCloud2, "/livox/lidar", self._on_lidar, 5
+    )
+
+    self._lidar_frame_count = 0
 
   def run(self):
     rclpy.spin(self.node)
@@ -83,6 +92,56 @@ class RosBridgeWorker(QThread):
 
   def _on_snapshot(self, msg: UInt8MultiArray):
     self.snapshot_received.emit(bytes(msg.data))
+
+  def _on_lidar(self, msg: PointCloud2):
+    # GUI負荷を下げるため 3フレームに1回描画
+    self._lidar_frame_count += 1
+    if self._lidar_frame_count % 3 != 0:
+      return
+
+    # 俯瞰マップ用キャンバス (360x360, ±6mの範囲を表示)
+    size = 360
+    max_range = 6.0
+    img = np.zeros((size, size, 3), dtype=np.uint8)
+    img[:] = (15, 30, 42)  # 背景色
+
+    # 中心（ロボット位置）の十字線
+    half = size // 2
+    img[half, :, :] = (40, 65, 85)
+    img[:, half, :] = (40, 65, 85)
+
+    # XYZ座標を読み出し
+    pts = point_cloud2.read_points(
+        msg, field_names=("x", "y", "z"), skip_nans=True
+    )
+    num_pts = len(pts)
+    if num_pts > 0:
+      x = pts["x"]
+      y = pts["y"]
+      z = pts["z"]
+
+      # ロボット前方を上(+Y画面上方向)、右を右にする変換
+      px = (half - (y / max_range) * half).astype(np.int32)
+      py = (half - (x / max_range) * half).astype(np.int32)
+
+      valid = (px >= 0) & (px < size) & (py >= 0) & (py < size)
+      px, py, z = px[valid], py[valid], z[valid]
+
+      # 高さ(z)で色分け（低い: シアン系、高い: 黄・赤系）
+      norm_z = np.clip((z + 0.5) / 2.0, 0.0, 1.0)
+      img[py, px, 0] = (norm_z * 255).astype(np.uint8)  # R
+      img[py, px, 1] = ((1.0 - np.abs(norm_z - 0.5)) * 230).astype(
+          np.uint8
+      )  # G
+      img[py, px, 2] = ((1.0 - norm_z) * 255).astype(np.uint8)  # B
+
+    # 自機位置マーカー（中心に緑の点）
+    img[half - 2 : half + 3, half - 2 : half + 3, :] = (74, 222, 128)
+
+    qimg = QImage(
+        img.data, size, size, size * 3, QImage.Format_RGB888
+    ).copy()
+    self.lidar_image_ready.emit(qimg, num_pts)
 
   def stop(self):
     self.node.destroy_node()
