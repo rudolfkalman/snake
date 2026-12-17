@@ -9,6 +9,7 @@
 - **GUI 操作（JSP 版）**: `joint_state_publisher_gui` のスライダーで lift と steer を直接動かす（`snake_bringup_jsp.launch.py`）
 - **階段昇降**: 階段の形状から姿勢曲線を作り、曲げを先頭から尾部へ送る shift control（[STAIRS.md](src/snake_teleop/STAIRS.md)）
 - **開発環境**: Docker（`osrf/ros:jazzy-desktop-full` ベース）と micro-ROS agent
+- **Windows Bluetooth コントローラーの起動手順**: [BROWSER_JOY_SETUP.md](BROWSER_JOY_SETUP.md)
 - **単体検証**: PyBullet で URDF の関節と仮想 IMU を確認するツール（[algorithm_test/README.md](algorithm_test/README.md)）
 
 ---

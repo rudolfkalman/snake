@@ -27,14 +27,16 @@ target_include_directories(stair_gait PUBLIC
   $<INSTALL_INTERFACE:include>
 )
 
-add_library(c2e_transport STATIC
-  src/c2e_transport.cpp
-  src/c2e_watchdog.cpp
+add_executable(c2e_sender_node src/c2e_sender_node.cpp)
+ament_target_dependencies(c2e_sender_node
+  rclcpp
+  sensor_msgs
+  std_msgs
 )
-target_compile_features(c2e_transport PUBLIC cxx_std_17)
-target_include_directories(c2e_transport PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>
+
+install(TARGETS
+  c2e_sender_node
+  DESTINATION lib/${PROJECT_NAME}
 )
 
 add_executable(snake_controller src/snake_controller.cpp)
