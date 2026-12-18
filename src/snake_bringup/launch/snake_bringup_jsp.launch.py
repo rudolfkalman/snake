@@ -34,12 +34,12 @@ JSP_JOINT_PREFIXES = ['lift', 'steer']
 
 BODY_JOINTS = [
     'lift_base', 'steer_base', 'lift1', 'steer1', 'lift2', 'steer2',
-    'lift3', 'steer3', 'lift4', 'steer4',
+    'lift3', 'steer3',
 ]
 WHEEL_JOINTS = [
     'wheel_left_base', 'wheel_right_base', 'wheel_left1', 'wheel_right1',
     'wheel_left2', 'wheel_right2', 'wheel_left3', 'wheel_right3',
-    'wheel_left4', 'wheel_right4', 'wheel_left_end', 'wheel_right_end',
+    'wheel_left_end', 'wheel_right_end',
 ]
 
 
@@ -99,10 +99,10 @@ def generate_launch_description():
         )
 
     return LaunchDescription([
-        DeclareLaunchArgument('spawn_x', default_value='8.0'),
-        DeclareLaunchArgument('spawn_y', default_value='-0.8'),
-        DeclareLaunchArgument('spawn_z', default_value='1.5'),
-        DeclareLaunchArgument('spawn_yaw', default_value='3.14159'),
+        DeclareLaunchArgument('spawn_x', default_value='-2.90'),
+        DeclareLaunchArgument('spawn_y', default_value='0.223'),
+        DeclareLaunchArgument('spawn_z', default_value='0.02'),
+        DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
         set_gz_resource_path,
         gazebo,
 
@@ -178,8 +178,8 @@ def generate_launch_description():
             package='tf2_ros',
             executable='static_transform_publisher',
             arguments=[
-                '0.1', '0', '0.1', '0', '1.57079', '0',
-                'snake/arm-yaw4_1', 'snake/arm-yaw4_1/livox_mid360',
+                '0.2586', '0', '0.0789', '0', '1.5707963', '0',
+                'snake/arm_pitch3_1', 'snake/arm_pitch3_1/livox_mid360',
             ],
         ),
 

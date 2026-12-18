@@ -3,6 +3,11 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -10,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include <Eigen/Geometry>
+#include <geometry_msgs/msg/transform_stamped.hpp>
 #include <kdl/chain.hpp>
 #include <kdl/tree.hpp>
 #include <kdl_parser/kdl_parser.hpp>
@@ -19,6 +26,10 @@
 #include <std_msgs/msg/float64.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
+#include <tf2/exceptions.h>
+#include <tf2/time.h>
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_listener.h>
 #include <urdf/model.h>
 
 #include "snake_teleop/stair_gait.hpp"
@@ -46,29 +57,94 @@ public:
     control_lift_ = this->declare_parameter<bool>("control_lift", true);
     joint_state_topic_ = this->declare_parameter<std::string>(
         "stair_joint_state_topic", "/joint_states_sim");
+    stair_world_frame_ = this->declare_parameter<std::string>(
+        "stair_world_frame", "snake_world");
+    stair_log_dir_ = this->declare_parameter<std::string>(
+        "stair_log_dir", "/home/ubuntu/project/log");
 
     snake_teleop::StairGaitParameters stair_parameters;
     stair_parameters.wheel_speed_rad_s = std::max(
         this->declare_parameter<double>("stair_wheel_speed", 3.0), 0.1);
+    stair_parameters.descent_wheel_speed_rad_s = std::max(
+        this->declare_parameter<double>("stair_descent_wheel_speed", 2.2), 0.1);
     stair_parameters.wheel_radius_m = std::max(
-        this->declare_parameter<double>("stair_wheel_radius", 0.060), 0.001);
+        this->declare_parameter<double>("stair_wheel_radius", 0.040), 0.001);
     stair_parameters.nominal_drive_efficiency = std::clamp(
         this->declare_parameter<double>("stair_drive_efficiency", 0.75), 0.05,
         1.5);
     stair_parameters.riser_blend_m = std::max(
         this->declare_parameter<double>("stair_riser_blend", 0.320), 0.05);
     stair_parameters.max_lift_angle_rad = std::clamp(
-        this->declare_parameter<double>("stair_max_lift_angle", 1.20), 0.1,
+        this->declare_parameter<double>("stair_max_lift_angle", 1.55), 0.1,
         1.5708);
     stair_parameters.max_lift_rate_rad_s = std::max(
-        this->declare_parameter<double>("stair_max_lift_rate", 0.80), 0.05);
+        this->declare_parameter<double>("stair_max_lift_rate", 2.20), 0.05);
     stair_parameters.sequence_timeout_s =
-      std::max(this->declare_parameter<double>("stair_timeout", 45.0), 5.0);
+      std::max(this->declare_parameter<double>("stair_timeout", 180.0), 5.0);
     stair_parameters.pause_for_joint_error_rad = std::clamp(
-        this->declare_parameter<double>("stair_joint_pause_error", 0.30), 0.05,
-        1.0);
+        this->declare_parameter<double>("stair_joint_pause_error", 0.75), 0.05,
+        1.5);
+    stair_parameters.lane_center_y_m =
+      this->declare_parameter<double>("stair_lane_center_y", 0.223);
+    stair_parameters.lane_y_gain = std::max(
+        this->declare_parameter<double>("stair_lane_y_gain", 2.5), 0.0);
+    stair_parameters.lane_yaw_gain = std::max(
+        this->declare_parameter<double>("stair_lane_yaw_gain", 3.5), 0.0);
+    stair_parameters.max_wheel_diff_rad_s = std::max(
+        this->declare_parameter<double>("stair_max_wheel_diff", 0.8), 0.0);
+    stair_parameters.lane_heading_gain = std::max(
+        this->declare_parameter<double>("stair_lane_heading_gain", 1.8), 0.0);
+    stair_parameters.max_lane_heading_rad = std::clamp(
+        this->declare_parameter<double>("stair_max_lane_heading", 0.30),
+        0.05, 0.75);
+    stair_parameters.lane_steer_gain = std::max(
+        this->declare_parameter<double>("stair_lane_steer_gain", 0.45), 0.0);
+    stair_parameters.max_stair_steer_rad = std::clamp(
+        this->declare_parameter<double>("stair_max_steer_angle", 0.14),
+        0.0, 0.35);
+    stair_parameters.wheel_accel_rad_s2 = std::max(
+        this->declare_parameter<double>("stair_wheel_accel", 6.0), 0.5);
+    stair_parameters.wheel_decel_rad_s2 = std::max(
+        this->declare_parameter<double>("stair_wheel_decel", 25.0), 1.0);
+    stair_parameters.stair_start_x_m =
+      this->declare_parameter<double>("stair_start_x", -1.232025);
+    stair_parameters.stair_top_back_x_m =
+      this->declare_parameter<double>("stair_top_back_x", 1.260000);
+    stair_parameters.upper_floor_z_m =
+      this->declare_parameter<double>("stair_upper_floor_z", 1.400);
+    stair_parameters.envelope_margin_m = std::max(
+        this->declare_parameter<double>("stair_envelope_margin", 0.015), 0.0);
+    stair_parameters.entry_ramp_m = std::max(
+        this->declare_parameter<double>("stair_entry_ramp", 0.250), 0.05);
+    stair_parameters.sag_gain = std::max(
+        this->declare_parameter<double>("stair_sag_gain", 0.45), 0.0);
+    stair_parameters.max_sag_comp_rad = std::clamp(
+        this->declare_parameter<double>("stair_max_sag_comp", 0.16), 0.0, 0.5);
+    stair_parameters.stall_speed_threshold_m_s = std::max(
+        this->declare_parameter<double>("stair_stall_speed_threshold", 0.015), 0.0);
+    stair_parameters.stall_detect_time_s = std::max(
+        this->declare_parameter<double>("stair_stall_detect_time", 0.60), 0.1);
+    stair_parameters.stall_recovery_duration_s = std::max(
+        this->declare_parameter<double>("stair_stall_recovery_duration", 0.80), 0.0);
+    stair_parameters.max_roll_deg = std::clamp(
+        this->declare_parameter<double>("stair_max_roll_deg", 35.0), 5.0, 85.0);
+    stair_parameters.roll_fault_time_s = std::max(
+        this->declare_parameter<double>("stair_roll_fault_time", 0.25), 0.0);
+    stair_parameters.arch_amplitude_rad = std::clamp(
+        this->declare_parameter<double>("stair_arch_amplitude", 0.90), 0.0, 1.25);
+    stair_parameters.arch_period_s = std::max(
+        this->declare_parameter<double>("stair_arch_period", 2.40), 0.25);
+    stair_parameters.descent_arch_amplitude_rad = std::clamp(
+        this->declare_parameter<double>("stair_descent_arch_amplitude", 0.0),
+        0.0, 1.10);
+    stair_parameters.max_head_down_pitch_rad = std::clamp(
+        this->declare_parameter<double>("stair_max_head_down_pitch", 0.60),
+        0.0, 0.80);
     stair_gait_ = snake_teleop::StairGait(stair_parameters);
-    last_timer_time_ = std::chrono::steady_clock::now();
+
+    tf_buffer_ = std::make_unique<tf2_ros::Buffer>(this->get_clock());
+    tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+    last_timer_time_sec_ = current_time_sec();
 
     // --- 1. Joy購読 ---
     // Joy callbackでは状態を保存するだけにする。速度計算とpublishは
@@ -81,22 +157,21 @@ public:
           return;
         }
         latest_joy_ = msg;
-        last_joy_time_ = std::chrono::steady_clock::now();
+        last_joy_time_sec_ = current_time_sec();
         joy_received_ = true;
         });
     // コンストラクタ内に追加
-    lift_angles_.assign(5, 0.0); // 最初は全部 0.0（水平）
+    lift_angles_.assign(snake_teleop::kLiftJointCount, 0.0); // 最初は全部 0.0（水平）
 
     // --- 2. ジョイント・フレーム定義 ---
-    steer_joints_ = {"steer_base", "steer1", "steer2", "steer3", "steer4"};
-    lift_joints_ = {"lift_base", "lift1", "lift2", "lift3", "lift4"};
+    steer_joints_ = {"steer_base", "steer1", "steer2", "steer3"};
+    lift_joints_ = {"lift_base", "lift1", "lift2", "lift3"};
     wheel_joints_ = {"wheel_left_base", "wheel_right_base", "wheel_left1",
       "wheel_right1", "wheel_left2", "wheel_right2",
-      "wheel_left3", "wheel_right3", "wheel_left4",
-      "wheel_right4", "wheel_left_end", "wheel_right_end"};
+      "wheel_left3", "wheel_right3", "wheel_left_end", "wheel_right_end"};
     target_frames_ = {"sim/arm-yaw_start_1", "sim/arm-yaw1_1",
       "sim/arm-yaw2_1", "sim/arm-yaw3_1",
-      "sim/arm-yaw4_1", "sim/base_end_1"};
+      "sim/base_end_1"};
 
     // robot_state_publisherのlatched topicからURDFを受け取り、一定曲率制御で
     // 使うsteer間隔と関節可動範囲をモデルそのものから一度だけ算出する。
@@ -163,7 +238,184 @@ public:
     initialized_ = true;
   }
 
+  ~SnakeController() override
+  {
+    close_stair_log("shutdown");
+  }
+
 private:
+  double current_time_sec() const
+  {
+    const rclcpp::Time ros_now = this->now();
+    if (ros_now.nanoseconds() > 0) {
+      return ros_now.seconds();
+    }
+    return std::chrono::duration<double>(
+      std::chrono::steady_clock::now().time_since_epoch()).count();
+  }
+
+  std::optional<std::array<snake_teleop::ModulePose, snake_teleop::kModuleCount>>
+  lookup_module_poses(std::array<double, 2> * end_rolls_deg = nullptr) const
+  {
+    if (!tf_buffer_) {
+      return std::nullopt;
+    }
+    struct FrameSpec
+    {
+      const char * frame;
+      Eigen::Vector3d offset;
+    };
+    static const std::array<FrameSpec, snake_teleop::kModuleCount> kSpecs{{
+      {"snake/base_link", Eigen::Vector3d(0.0, 0.0, 0.040)},
+      {"snake/arm_pitch_start_1", Eigen::Vector3d(0.0895, 0.0, 0.0)},
+      {"snake/arm_pitch1_1", Eigen::Vector3d(0.0895, 0.0, 0.0)},
+      {"snake/arm_pitch2_1", Eigen::Vector3d(0.0895, 0.0, 0.0)},
+      {"snake/arm_pitch3_1", Eigen::Vector3d(0.0895, 0.0, 0.0)},
+    }};
+
+    constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
+    std::array<snake_teleop::ModulePose, snake_teleop::kModuleCount> poses{};
+    for (size_t i = 0; i < snake_teleop::kModuleCount; ++i) {
+      geometry_msgs::msg::TransformStamped tf_msg;
+      try {
+        tf_msg = tf_buffer_->lookupTransform(
+          stair_world_frame_, kSpecs[i].frame, tf2::TimePointZero);
+      } catch (const tf2::TransformException &) {
+        return std::nullopt;
+      }
+      const auto & t = tf_msg.transform.translation;
+      const auto & r = tf_msg.transform.rotation;
+      const Eigen::Quaterniond q(r.w, r.x, r.y, r.z);
+      const Eigen::Vector3d p =
+        Eigen::Vector3d(t.x, t.y, t.z) + q * kSpecs[i].offset;
+      if (!p.allFinite()) {
+        return std::nullopt;
+      }
+      poses[i] = {p.x(), p.y(), p.z()};
+      if (end_rolls_deg != nullptr &&
+        (i == 0 || i == snake_teleop::kModuleCount - 1U))
+      {
+        const Eigen::Matrix3d rot = q.toRotationMatrix();
+        const double roll_deg = std::atan2(rot(2, 1), rot(2, 2)) * kRadToDeg;
+        (*end_rolls_deg)[i == 0 ? 0 : 1] = roll_deg;
+      }
+    }
+    return poses;
+  }
+
+  void open_stair_log(snake_teleop::StairDirection direction)
+  {
+    close_stair_log("restarted");
+    if (stair_log_dir_.empty()) {
+      return;
+    }
+
+    std::error_code ec;
+    std::filesystem::path dir(stair_log_dir_);
+    std::filesystem::create_directories(dir, ec);
+    if (ec) {
+      dir = std::filesystem::path("log");
+      ec.clear();
+      std::filesystem::create_directories(dir, ec);
+    }
+
+    const std::time_t now_t = std::time(nullptr);
+    std::tm tm_buf{};
+    localtime_r(&now_t, &tm_buf);
+    char ts_buf[32]{};
+    std::strftime(ts_buf, sizeof(ts_buf), "%Y%m%d_%H%M%S", &tm_buf);
+
+    const std::string filename =
+      std::string("stair_run_") +
+      snake_teleop::StairGait::direction_name(direction) + "_" +
+      ts_buf + ".log";
+    const auto full_path = dir / filename;
+    stair_log_file_.open(full_path, std::ios::out | std::ios::trunc);
+    if (!stair_log_file_.is_open()) {
+      RCLCPP_WARN(this->get_logger(), "Failed to open stair log file: %s",
+                  full_path.c_str());
+      return;
+    }
+
+    stair_log_path_ = full_path.string();
+    last_stair_log_t_ = -1.0;
+    stair_log_file_
+      << "t_seq,dir,phase,stage_idx,stage,ts,tf_ok,w_l,w_r,roll0_deg,roll4_deg,"
+      << "cl0,cl1,cl2,cl3,ml0,ml1,ml2,ml3,"
+      << "x0,y0,z0,x1,y1,z1,x2,y2,z2,x3,y3,z3,x4,y4,z4\n";
+    stair_log_file_.flush();
+    RCLCPP_INFO(this->get_logger(), "Recording stair motion log to: %s",
+                stair_log_path_.c_str());
+  }
+
+  void write_stair_log_row(
+    const snake_teleop::StairCommand & cmd,
+    const std::optional<std::array<double, snake_teleop::kLiftJointCount>> & measured,
+    const std::optional<std::array<snake_teleop::ModulePose, snake_teleop::kModuleCount>> & poses,
+    const std::array<double, 2> & rolls_deg,
+    bool force)
+  {
+    if (!stair_log_file_.is_open()) {
+      return;
+    }
+    const double t_seq = stair_gait_.sequence_elapsed_s();
+    if (!force && last_stair_log_t_ >= 0.0 && (t_seq - last_stair_log_t_) < 0.095) {
+      return;
+    }
+    last_stair_log_t_ = t_seq;
+
+    const double nan_v = std::numeric_limits<double>::quiet_NaN();
+    stair_log_file_
+      << std::fixed << std::setprecision(4)
+      << t_seq << ','
+      << snake_teleop::StairGait::direction_name(stair_gait_.direction()) << ','
+      << snake_teleop::StairGait::phase_name(cmd.phase) << ','
+      << stair_gait_.closed_loop_stage() << ','
+      << stair_gait_.closed_loop_stage_name() << ','
+      << stair_gait_.stage_elapsed_s() << ','
+      << (poses.has_value() ? 1 : 0) << ','
+      << cmd.left_wheel_speed_rad_s << ','
+      << cmd.right_wheel_speed_rad_s << ','
+      << (poses.has_value() ? rolls_deg[0] : nan_v) << ','
+      << (poses.has_value() ? rolls_deg[1] : nan_v);
+    for (size_t i = 0; i < snake_teleop::kLiftJointCount; ++i) {
+      stair_log_file_ << ',' << cmd.lift_positions_rad[i];
+    }
+    for (size_t i = 0; i < snake_teleop::kLiftJointCount; ++i) {
+      stair_log_file_ << ',' << (measured.has_value() ? (*measured)[i] : nan_v);
+    }
+    for (size_t i = 0; i < snake_teleop::kModuleCount; ++i) {
+      if (poses.has_value()) {
+        stair_log_file_ << ',' << (*poses)[i].x_m
+                        << ',' << (*poses)[i].y_m
+                        << ',' << (*poses)[i].z_m;
+      } else {
+        stair_log_file_ << ",nan,nan,nan";
+      }
+    }
+    stair_log_file_ << '\n';
+    stair_log_file_.flush();
+  }
+
+  void close_stair_log(const std::string & note)
+  {
+    if (!stair_log_file_.is_open()) {
+      return;
+    }
+    stair_log_file_
+      << "# END note=" << note
+      << " phase=" << snake_teleop::StairGait::phase_name(stair_gait_.phase())
+      << " stage=" << stair_gait_.closed_loop_stage_name()
+      << " t_seq=" << std::fixed << std::setprecision(3)
+      << stair_gait_.sequence_elapsed_s();
+    if (stair_gait_.has_fault()) {
+      stair_log_file_ << " fault=\"" << stair_gait_.fault_reason() << '"';
+    }
+    stair_log_file_ << '\n';
+    stair_log_file_.flush();
+    stair_log_file_.close();
+  }
+
   std::array<double, snake_teleop::kLiftJointCount>
   commanded_lift_array() const
   {
@@ -180,11 +432,8 @@ private:
     if (!joint_state_received_) {
       return std::nullopt;
     }
-    const auto age =
-      std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                      last_joint_state_time_)
-      .count();
-    if (age > joint_state_timeout_sec_) {
+    const double age = current_time_sec() - last_joint_state_time_sec_;
+    if (age < 0.0 || age > joint_state_timeout_sec_) {
       return std::nullopt;
     }
 
@@ -228,9 +477,9 @@ private:
       previous_wheel_positions_[name] = position;
     }
 
-    const auto now = std::chrono::steady_clock::now();
+    const double now_sec = current_time_sec();
     joint_state_received_ = true;
-    last_joint_state_time_ = now;
+    last_joint_state_time_sec_ = now_sec;
     if (wheel_deltas.size() < 4) {
       return;
     }
@@ -243,7 +492,7 @@ private:
     }
 
     wheel_odometry_received_ = true;
-    last_wheel_odometry_time_ = now;
+    last_wheel_odometry_time_sec_ = now_sec;
     if (stair_gait_.phase() == snake_teleop::StairPhase::Traverse &&
       last_stair_wheel_command_rad_s_ > 0.0)
     {
@@ -274,8 +523,12 @@ private:
     pending_forward_distance_m_ = 0.0;
     last_stair_wheel_command_rad_s_ = 0.0;
     current_speed_ = 0.0;
+    left_wheel_speed_ = 0.0;
+    right_wheel_speed_ = 0.0;
+    stair_steer_angle_rad_ = 0.0;
     l_stick_y_ = 0.0;
     triggers_armed_ = false;
+    open_stair_log(direction);
     message = std::string("started central-stair ") +
       snake_teleop::StairGait::direction_name(direction) +
       " sequence; keep the robot aligned and clear the lane";
@@ -286,6 +539,7 @@ private:
   void cancel_stair_sequence(const std::string & reason)
   {
     const bool was_blocking = stair_gait_.blocks_manual_control();
+    close_stair_log("cancelled: " + reason);
     const auto measured = measured_lift_array();
     const auto hold_lifts =
       measured.has_value() ? *measured : commanded_lift_array();
@@ -294,6 +548,9 @@ private:
     pending_forward_distance_m_ = 0.0;
     last_stair_wheel_command_rad_s_ = 0.0;
     current_speed_ = 0.0;
+    left_wheel_speed_ = 0.0;
+    right_wheel_speed_ = 0.0;
+    stair_steer_angle_rad_ = 0.0;
     l_stick_y_ = 0.0;
     triggers_armed_ = false;
     if (was_blocking) {
@@ -309,6 +566,8 @@ private:
            << snake_teleop::StairGait::phase_name(stair_gait_.phase())
            << " direction="
            << snake_teleop::StairGait::direction_name(stair_gait_.direction())
+           << " stage=" << stair_gait_.closed_loop_stage_name()
+           << " t=" << stair_gait_.sequence_elapsed_s() << "s"
            << " progress=" << stair_gait_.progress_m() << "/"
            << stair_gait_.traverse_distance_m() << " m";
     if (stair_gait_.has_fault()) {
@@ -444,7 +703,7 @@ private:
       return;
     }
 
-    // steer1..steer4には、一つ前のsteer軸からの間隔を割り当てる。
+    // steer1..steer3には、一つ前のsteer軸からの間隔を割り当てる。
     // steer_baseより前には同種のsteer軸がないため、同一モジュールである
     // 最初のsteer間隔を代表ピッチとして使う。末端0.115 mはオーバーハングで
     // steer軸間距離ではないため、曲率から関節角への変換には使わない。
@@ -480,10 +739,10 @@ private:
     RCLCPP_INFO(
         this->get_logger(),
         "Loaded constant-curvature steer pitches from robot_description: "
-        "[%.6f, %.6f, %.6f, %.6f, %.6f] m "
+        "[%.6f, %.6f, %.6f, %.6f] m "
         "(chain total %.6f m, full-stick curvature %.6f 1/m)",
         steer_arc_lengths_[0], steer_arc_lengths_[1], steer_arc_lengths_[2],
-        steer_arc_lengths_[3], steer_arc_lengths_[4], total_length,
+        steer_arc_lengths_[3], total_length,
         max_steer_angle_rad_ / reference_steer_pitch_);
   }
 
@@ -554,7 +813,8 @@ private:
     }
 
     if (buttons[5] == 1 && r1_ready_) {
-      target_lift_idx_ = std::min(target_lift_idx_ + 1, 4);
+      target_lift_idx_ = std::min(
+        target_lift_idx_ + 1, static_cast<int>(lift_joints_.size()) - 1);
       r1_ready_ = false;
       RCLCPP_INFO(this->get_logger(), "Selected Lift: %d", target_lift_idx_);
     } else if (buttons[5] == 0) {
@@ -593,7 +853,7 @@ private:
     lift_angles_[target_lift_idx_] =
       std::clamp(lift_angles_[target_lift_idx_], -1.2, 1.2);
     if (buttons[3] == 1) {
-      lift_angles_.assign(5, 0.0);
+      lift_angles_.assign(snake_teleop::kLiftJointCount, 0.0);
     }
   }
 
@@ -617,8 +877,8 @@ private:
   {
     for (const auto & name : wheel_joints_) {
       auto msg = std_msgs::msg::Float64();
-      msg.data = (name.find("right") != std::string::npos) ? -current_speed_ :
-        current_speed_;
+      msg.data = (name.find("right") != std::string::npos) ?
+        -right_wheel_speed_ : left_wheel_speed_;
       pubs_[name]->publish(msg);
     }
   }
@@ -626,6 +886,20 @@ private:
   void publish_steer_commands()
   {
     if (!steering_geometry_ready_) {
+      return;
+    }
+
+    if (stair_gait_.blocks_manual_control()) {
+      for (size_t i = 0; i < steer_joints_.size(); ++i) {
+        const double lower =
+          std::max(steer_lower_limits_[i], -max_steer_angle_rad_);
+        const double upper =
+          std::min(steer_upper_limits_[i], max_steer_angle_rad_);
+
+        auto msg = std_msgs::msg::Float64();
+        msg.data = std::clamp(stair_steer_angle_rad_, lower, upper);
+        pubs_[steer_joints_[i]]->publish(msg);
+      }
       return;
     }
 
@@ -655,16 +929,17 @@ private:
       return;
     }
 
-    const auto now = std::chrono::steady_clock::now();
-    const double dt = std::clamp(
-        std::chrono::duration<double>(now - last_timer_time_).count(), 0.0,
-        0.1);
-    last_timer_time_ = now;
+    const double now_sec = current_time_sec();
+    double dt = now_sec - last_timer_time_sec_;
+    if (!std::isfinite(dt) || dt < 0.0) {
+      dt = 0.0;
+    }
+    dt = std::min(dt, 0.1);
+    last_timer_time_sec_ = now_sec;
 
+    const double joy_age = now_sec - last_joy_time_sec_;
     const bool joy_fresh =
-      joy_received_ &&
-      std::chrono::duration<double>(now - last_joy_time_).count() <=
-      joy_timeout_sec_;
+      joy_received_ && joy_age >= 0.0 && joy_age <= joy_timeout_sec_;
     if (joy_fresh) {
       process_latest_joy(dt);
     } else {
@@ -680,25 +955,57 @@ private:
     if (stair_gait_.blocks_manual_control()) {
       std::optional<double> forward_distance;
       if (wheel_odometry_received_) {
-        const double odometry_age =
-          std::chrono::duration<double>(now - last_wheel_odometry_time_)
-          .count();
-        if (odometry_age <= joint_state_timeout_sec_) {
+        const double odometry_age = now_sec - last_wheel_odometry_time_sec_;
+        if (odometry_age >= 0.0 && odometry_age <= joint_state_timeout_sec_) {
           forward_distance = pending_forward_distance_m_;
         }
       }
       pending_forward_distance_m_ = 0.0;
 
       const auto previous_phase = stair_gait_.phase();
-      const auto stair_command =
-        stair_gait_.update(dt, forward_distance, measured_lift_array());
+      const auto previous_stage = stair_gait_.closed_loop_stage();
+      std::array<double, 2> end_rolls_deg{0.0, 0.0};
+      const auto measured_lifts = measured_lift_array();
+      const auto module_poses = lookup_module_poses(&end_rolls_deg);
+      if (!module_poses.has_value()) {
+        RCLCPP_WARN_THROTTLE(
+            this->get_logger(), *this->get_clock(), 2000,
+            "TF lookup from '%s' failed; stair gait falling back to open-loop",
+            stair_world_frame_.c_str());
+      }
+      const std::optional<std::array<double, 2>> rolls_opt =
+        module_poses.has_value() ?
+        std::optional<std::array<double, 2>>(end_rolls_deg) :
+        std::nullopt;
+      const auto stair_command = stair_gait_.update(
+        dt, forward_distance, measured_lifts, module_poses, rolls_opt);
       lift_angles_.assign(stair_command.lift_positions_rad.begin(),
                           stair_command.lift_positions_rad.end());
       current_speed_ = stair_command.wheel_speed_rad_s;
+      left_wheel_speed_ = stair_command.left_wheel_speed_rad_s;
+      right_wheel_speed_ = stair_command.right_wheel_speed_rad_s;
+      stair_steer_angle_rad_ = stair_command.steer_angle_rad;
       last_stair_wheel_command_rad_s_ = stair_command.wheel_speed_rad_s;
       l_stick_y_ = 0.0;
 
-      if (stair_gait_.phase() != previous_phase) {
+      const bool stage_changed =
+        stair_gait_.closed_loop_stage() != previous_stage;
+      const bool phase_changed = stair_gait_.phase() != previous_phase;
+      write_stair_log_row(
+        stair_command, measured_lifts, module_poses, end_rolls_deg,
+        phase_changed || stage_changed);
+
+      if (stage_changed &&
+        stair_gait_.phase() == snake_teleop::StairPhase::Traverse)
+      {
+        RCLCPP_INFO(
+            this->get_logger(), "Stair stage -> [%zu] %s (t=%.2fs)",
+            stair_gait_.closed_loop_stage(),
+            stair_gait_.closed_loop_stage_name(),
+            stair_gait_.sequence_elapsed_s());
+      }
+
+      if (phase_changed) {
         RCLCPP_INFO(
             this->get_logger(), "Stair %s: %s -> %s (%.2f / %.2f m)",
             snake_teleop::StairGait::direction_name(stair_gait_.direction()),
@@ -706,9 +1013,11 @@ private:
             snake_teleop::StairGait::phase_name(stair_gait_.phase()),
             stair_gait_.progress_m(), stair_gait_.traverse_distance_m());
         if (stair_gait_.has_fault()) {
+          close_stair_log("fault");
           RCLCPP_ERROR(this->get_logger(), "Stair sequence stopped safely: %s",
                        stair_gait_.fault_reason().c_str());
         } else if (stair_gait_.phase() == snake_teleop::StairPhase::Complete) {
+          close_stair_log("complete");
           triggers_armed_ = false;
           RCLCPP_INFO(this->get_logger(),
                       "Central-stair sequence complete; manual control ready");
@@ -717,6 +1026,9 @@ private:
     } else {
       last_stair_wheel_command_rad_s_ = 0.0;
       pending_forward_distance_m_ = 0.0;
+      left_wheel_speed_ = current_speed_;
+      right_wheel_speed_ = current_speed_;
+      stair_steer_angle_rad_ = 0.0;
     }
 
     // robot_descriptionの受信状態に関係なく安全停止できるようwheelは配信する。
@@ -740,22 +1052,32 @@ private:
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stairs_cancel_service_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stairs_status_service_;
   rclcpp::TimerBase::SharedPtr timer_;
+  std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
+  std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
   std::vector<double> steer_arc_lengths_;
   std::vector<double> steer_lower_limits_;
   std::vector<double> steer_upper_limits_;
   double reference_steer_pitch_ = 0.0;
   bool steering_geometry_ready_ = false;
   sensor_msgs::msg::Joy::SharedPtr latest_joy_;
-  std::chrono::steady_clock::time_point last_joy_time_;
-  std::chrono::steady_clock::time_point last_timer_time_;
-  std::chrono::steady_clock::time_point last_joint_state_time_;
-  std::chrono::steady_clock::time_point last_wheel_odometry_time_;
+  double last_joy_time_sec_ = 0.0;
+  double last_timer_time_sec_ = 0.0;
+  double last_joint_state_time_sec_ = 0.0;
+  double last_wheel_odometry_time_sec_ = 0.0;
   snake_teleop::StairGait stair_gait_;
   std::map<std::string, double> measured_joint_positions_;
   std::map<std::string, double> previous_wheel_positions_;
   std::string joint_state_topic_ = "/joint_states_sim";
+  std::string stair_world_frame_ = "snake_world";
+  std::string stair_log_dir_ = "/home/ubuntu/project/log";
+  std::string stair_log_path_;
+  std::ofstream stair_log_file_;
+  double last_stair_log_t_ = -1.0;
   double l_stick_y_ = 0.0;
   double current_speed_ = 0.0;
+  double left_wheel_speed_ = 0.0;
+  double right_wheel_speed_ = 0.0;
+  double stair_steer_angle_rad_ = 0.0;
   double stick_deadzone_ = 0.1;
   double trigger_deadzone_ = 0.05;
   double joy_timeout_sec_ = 0.25;
@@ -772,8 +1094,8 @@ private:
   bool control_lift_ = true;
   bool joint_state_received_ = false;
   bool wheel_odometry_received_ = false;
-  int target_lift_idx_ = 0;         // 現在選択中の Lift 関節 (0~4)
-  std::vector<double> lift_angles_; // 各 Lift 関節の現在の角度（5個分）
+  int target_lift_idx_ = 0;         // 現在選択中の Lift 関節 (0~3)
+  std::vector<double> lift_angles_; // 各 Lift 関節の現在の角度（4個分）
   bool l1_ready_ = true;            // ボタン押しっぱなし防止用
   bool r1_ready_ = true;
   bool circle_ready_ = true;

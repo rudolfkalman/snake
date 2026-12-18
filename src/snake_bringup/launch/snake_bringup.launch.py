@@ -27,8 +27,13 @@ def generate_launch_description():
     spawn_z = LaunchConfiguration('spawn_z')
     spawn_yaw = LaunchConfiguration('spawn_yaw')
     stair_wheel_speed = LaunchConfiguration('stair_wheel_speed')
+    stair_descent_wheel_speed = LaunchConfiguration('stair_descent_wheel_speed')
+    stair_max_lift_rate = LaunchConfiguration('stair_max_lift_rate')
+    stair_log_dir = LaunchConfiguration('stair_log_dir')
 
-    robot_description_content = Command(['xacro ', xacro_file])
+    robot_description_content = ParameterValue(
+        Command(['xacro ', xacro_file]), value_type=str
+    )
 
     set_gz_resource_path = SetEnvironmentVariable(
         name='GZ_SIM_RESOURCE_PATH',
@@ -53,13 +58,13 @@ def generate_launch_description():
         '/model/snake/lidar/points@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked',
     ]
     
-    # 2. 体の関節 (10個)
-    body_joints = ['lift_base', 'steer_base', 'lift1', 'steer1', 'lift2', 'steer2', 'lift3', 'steer3', 'lift4', 'steer4']
+    # 2. 体の関節 (8個)
+    body_joints = ['lift_base', 'steer_base', 'lift1', 'steer1', 'lift2', 'steer2', 'lift3', 'steer3']
     for j in body_joints:
         bridge_args.append(f'/model/snake/joint/{j}/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double')
 
-    # 3. タイヤの関節 (12個)
-    wheel_joints = ['wheel_left_base', 'wheel_right_base', 'wheel_left1', 'wheel_right1', 'wheel_left2', 'wheel_right2', 'wheel_left3', 'wheel_right3', 'wheel_left4', 'wheel_right4', 'wheel_left_end', 'wheel_right_end']
+    # 3. タイヤの関節 (10個)
+    wheel_joints = ['wheel_left_base', 'wheel_right_base', 'wheel_left1', 'wheel_right1', 'wheel_left2', 'wheel_right2', 'wheel_left3', 'wheel_right3', 'wheel_left_end', 'wheel_right_end']
     for w in wheel_joints: 
         bridge_args.append(f'/model/snake/joint/{w}/cmd_pos@std_msgs/msg/Float64]gz.msgs.Double')
         
@@ -75,14 +80,29 @@ def generate_launch_description():
                 'gait. Set false to use the joint-state GUI instead.'
             ),
         ),
-        DeclareLaunchArgument('spawn_x', default_value='8.0'),
-        DeclareLaunchArgument('spawn_y', default_value='-0.8'),
-        DeclareLaunchArgument('spawn_z', default_value='1.5'),
-        DeclareLaunchArgument('spawn_yaw', default_value='3.14159'),
+        DeclareLaunchArgument('spawn_x', default_value='-2.90'),
+        DeclareLaunchArgument('spawn_y', default_value='0.223'),
+        DeclareLaunchArgument('spawn_z', default_value='0.02'),
+        DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
         DeclareLaunchArgument(
             'stair_wheel_speed',
             default_value='3.0',
-            description='Central-stair wheel speed [rad/s].',
+            description='Central-stair ascent wheel speed [rad/s].',
+        ),
+        DeclareLaunchArgument(
+            'stair_descent_wheel_speed',
+            default_value='2.2',
+            description='Central-stair descent wheel speed [rad/s].',
+        ),
+        DeclareLaunchArgument(
+            'stair_max_lift_rate',
+            default_value='2.20',
+            description='Central-stair maximum lift slew rate [rad/s].',
+        ),
+        DeclareLaunchArgument(
+            'stair_log_dir',
+            default_value='/home/ubuntu/project/log',
+            description='Directory for stair motion CSV logs.',
         ),
         set_gz_resource_path,
         gazebo,
@@ -162,7 +182,7 @@ def generate_launch_description():
         Node(
             package='tf2_ros',
             executable='static_transform_publisher',
-            arguments=['0.1', '0', '0.1', '0', '1.57079', '0', 'snake/arm-yaw4_1', 'snake/arm-yaw4_1/livox_mid360']
+            arguments=['0.2586', '0', '0.0789', '0', '1.5707963', '0', 'snake/arm_pitch3_1', 'snake/arm_pitch3_1/livox_mid360']
         ),
 
         # RViz2
@@ -191,6 +211,15 @@ def generate_launch_description():
                 'control_lift': ParameterValue(controller_lift, value_type=bool),
                 'stair_wheel_speed': ParameterValue(
                     stair_wheel_speed, value_type=float
+                ),
+                'stair_descent_wheel_speed': ParameterValue(
+                    stair_descent_wheel_speed, value_type=float
+                ),
+                'stair_max_lift_rate': ParameterValue(
+                    stair_max_lift_rate, value_type=float
+                ),
+                'stair_log_dir': ParameterValue(
+                    stair_log_dir, value_type=str
                 ),
             }]
         ),
