@@ -8,8 +8,10 @@ import time
 
 import rclpy
 from rclpy.node import Node
+from geometry_msgs.msg import TransformStamped
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Bool, Float64, Float64MultiArray
+from tf2_ros import TransformBroadcaster
 
 
 MODULES = 5
@@ -120,6 +122,13 @@ class Can2EthernetNode(Node):
         self.telemetry_pub = self.create_publisher(
             Float64MultiArray, str(self.get_parameter('telemetry_topic').value), 10)
         self.joint_state_pub = self.create_publisher(JointState, '/joint_states_ideal', 10)
+        self.tf_broadcaster = TransformBroadcaster(self)
+        self.declare_parameter('attitude_reference_frame', 'world')
+        self.declare_parameter('publish_base_tf', True)
+        # -1 selects the first module reporting a valid quaternion.
+        self.declare_parameter('attitude_module_index', -1)
+        self.telemetry_status_logged = False
+        self.attitude_source_logged = False
         self.timer = self.create_timer(0.01, self.poll_udp)
         self.sock.sendto(b'C2E_VIEW', self.board)
         self.get_logger().info(f'CAN2Ethernet UDP {self.board[0]}:{self.board[1]}')
@@ -243,14 +252,53 @@ class Can2EthernetNode(Node):
             decoded = decode_telemetry(packet)
             if decoded is None:
                 continue
+            if not self.telemetry_status_logged:
+                flags = [f'{index + 1}:battery={int(bool(row[0] & 1))},'
+                         f'attitude={int(bool(row[0] & 2))}'
+                         for index, row in enumerate(decoded)]
+                self.get_logger().info(
+                    'C2E telemetry received; modules ' + ' '.join(flags))
+                self.telemetry_status_logged = True
             msg = Float64MultiArray()
             # Five rows: battery valid, attitude valid, cell1..3 mV, pack mV, then wxyz.
             msg.data = []
-            for flags, cells, quat in decoded:
+            requested_index = int(self.get_parameter('attitude_module_index').value)
+            attitude_published = False
+            for index, (flags, cells, quat) in enumerate(decoded):
                 msg.data.extend([float(flags & 1), float((flags >> 1) & 1)])
                 msg.data.extend(float(v) for v in cells)
                 msg.data.extend(float(v) for v in quat)
+                if (self.get_parameter('publish_base_tf').value and
+                        flags & 2 and not attitude_published and
+                        (requested_index < 0 or index == requested_index)):
+                    self.publish_base_attitude(quat)
+                    attitude_published = True
+                    if not self.attitude_source_logged:
+                        self.get_logger().info(
+                            f'RViz base attitude uses module 0x{0x101 + index:03X}')
+                        self.attitude_source_logged = True
+            if (self.get_parameter('publish_base_tf').value and requested_index >= 0 and
+                    not attitude_published and not self.attitude_source_logged):
+                self.get_logger().warning(
+                    f'Module 0x{0x101 + requested_index:03X} has no valid quaternion yet')
             self.telemetry_pub.publish(msg)
+
+    def publish_base_attitude(self, quaternion_q14):
+        values = [float(value) / 16384.0 for value in quaternion_q14]
+        norm = math.sqrt(sum(value * value for value in values))
+        if not math.isfinite(norm) or norm < 1e-6:
+            return
+        w, x, y, z = (value / norm for value in values)
+        transform = TransformStamped()
+        transform.header.stamp = self.get_clock().now().to_msg()
+        transform.header.frame_id = str(
+            self.get_parameter('attitude_reference_frame').value)
+        transform.child_frame_id = 'base_link'
+        transform.transform.rotation.w = w
+        transform.transform.rotation.x = x
+        transform.transform.rotation.y = y
+        transform.transform.rotation.z = z
+        self.tf_broadcaster.sendTransform(transform)
 
     def destroy_node(self):
         self.sock.close()

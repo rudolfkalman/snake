@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,9 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <sensor_msgs/msg/joy.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/float64.hpp>
+#include <std_msgs/msg/float64_multi_array.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
 #include <urdf/model.h>
@@ -37,13 +40,16 @@ public:
     joy_timeout_sec_ =
       std::max(this->declare_parameter<double>("joy_timeout", 0.25), 0.05);
     max_wheel_speed_ =
-      std::max(this->declare_parameter<double>("max_wheel_speed", 15.0), 0.0);
+      std::max(this->declare_parameter<double>("max_wheel_speed", 7.5), 0.0);
+    wheel_command_sign_ = this->declare_parameter<double>("wheel_command_sign", 1.0) < 0.0 ?
+      -1.0 : 1.0;
     max_steer_angle_rad_ = std::clamp(
         this->declare_parameter<double>("max_steer_angle", 0.5235987756), 0.0,
         1.5708);
     lift_rate_rad_s_ =
       std::max(this->declare_parameter<double>("lift_rate", 1.0), 0.0);
     control_lift_ = this->declare_parameter<bool>("control_lift", true);
+    motor_enabled_ = !this->declare_parameter<bool>("require_motor_enable", false);
     joint_state_topic_ = this->declare_parameter<std::string>(
         "stair_joint_state_topic", "/joint_states_sim");
 
@@ -52,6 +58,8 @@ public:
         this->declare_parameter<double>("stair_wheel_speed", 3.0), 0.1);
     stair_parameters.wheel_radius_m = std::max(
         this->declare_parameter<double>("stair_wheel_radius", 0.060), 0.001);
+    stair_parameters.module_pitch_m = std::max(
+        this->declare_parameter<double>("stair_module_pitch", 0.325), 0.05);
     stair_parameters.nominal_drive_efficiency = std::clamp(
         this->declare_parameter<double>("stair_drive_efficiency", 0.75), 0.05,
         1.5);
@@ -62,6 +70,14 @@ public:
         1.5708);
     stair_parameters.max_lift_rate_rad_s = std::max(
         this->declare_parameter<double>("stair_max_lift_rate", 0.80), 0.05);
+    active_lift_count_ = static_cast<size_t>(std::clamp<int64_t>(
+        this->declare_parameter<int64_t>("active_lift_count", 4), 1, 4));
+    lift_signs_ = this->declare_parameter<std::vector<double>>(
+      "lift_joint_signs", std::vector<double>(snake_teleop::kLiftJointCount, 1.0));
+    if (lift_signs_.size() != snake_teleop::kLiftJointCount) {
+      throw std::invalid_argument("lift_joint_signs must contain four values");
+    }
+    stair_parameters.active_lift_count = active_lift_count_;
     stair_parameters.sequence_timeout_s =
       std::max(this->declare_parameter<double>("stair_timeout", 45.0), 5.0);
     stair_parameters.pause_for_joint_error_rad = std::clamp(
@@ -86,15 +102,20 @@ public:
         });
     // コンストラクタ内に追加
     lift_angles_.assign(snake_teleop::kLiftJointCount, 0.0); // 最初は全部 0.0（水平）
+    target_lift_idx_ = static_cast<int>(snake_teleop::kLiftJointCount - active_lift_count_);
 
     // --- 2. ジョイント・フレーム定義 ---
     steer_joints_ = this->declare_parameter<std::vector<std::string>>(
       "steer_joint_names", {"steer_base", "steer1", "steer3", "steer4"});
-    lift_joints_ = {"lift_base", "lift1", "lift3", "lift4"};
-    wheel_joints_ = {"wheel_left_base", "wheel_right_base", "wheel_left1",
-      "wheel_right1",
-      "wheel_left3", "wheel_right3", "wheel_left4",
-      "wheel_right4", "wheel_left_end", "wheel_right_end"};
+    lift_joints_ = this->declare_parameter<std::vector<std::string>>(
+      "lift_joint_names", {"lift_base", "lift1", "lift3", "lift4"});
+    wheel_joints_ = this->declare_parameter<std::vector<std::string>>(
+      "wheel_joint_names", {"wheel_left_base", "wheel_right_base", "wheel_left1",
+        "wheel_right1", "wheel_left3", "wheel_right3", "wheel_left4",
+        "wheel_right4", "wheel_left_end", "wheel_right_end"});
+    if (lift_joints_.size() != snake_teleop::kLiftJointCount) {
+      throw std::invalid_argument("lift_joint_names must contain four joints");
+    }
     target_frames_ = this->declare_parameter<std::vector<std::string>>(
       "steer_target_frames", {"sim/arm-yaw_start_1", "sim/arm-yaw1_1",
         "sim/arm-yaw3_1", "sim/arm-yaw4_1", "sim/base_end_1"});
@@ -113,6 +134,36 @@ public:
         joint_state_topic_, rclcpp::SensorDataQoS(),
         std::bind(&SnakeController::joint_state_callback, this,
                   std::placeholders::_1));
+    ui_lift_sub_ = this->create_subscription<sensor_msgs::msg::JointState>(
+        "/joint_states_ideal", 10,
+        std::bind(&SnakeController::ui_lift_callback, this,
+                  std::placeholders::_1));
+    ui_manual_mode_sub_ = this->create_subscription<std_msgs::msg::Bool>(
+        "/snake/hardware/manual_steering_mode", 10,
+        [this](const std_msgs::msg::Bool::SharedPtr msg) {
+          ui_manual_steering_ = msg->data;
+        });
+    ui_manual_angles_sub_ =
+        this->create_subscription<std_msgs::msg::Float64MultiArray>(
+        "/snake/hardware/manual_steer_angles", 10,
+        [this](const std_msgs::msg::Float64MultiArray::SharedPtr msg) {
+          if (msg->data.size() != steer_joints_.size()) {
+            return;
+          }
+          for (size_t i = 0; i < msg->data.size(); ++i) {
+            if (std::isfinite(msg->data[i])) {
+              ui_steer_angles_[i] = msg->data[i];
+            }
+          }
+        });
+    ui_motor_enable_sub_ = this->create_subscription<std_msgs::msg::Bool>(
+        "/snake/hardware/enable", 10,
+        [this](const std_msgs::msg::Bool::SharedPtr msg) {
+          motor_enabled_ = msg->data;
+          if (!motor_enabled_) {
+            cancel_stair_sequence("motor power disabled from control UI");
+          }
+        });
 
     // --- 3. パブリッシャー生成 ---
     auto create_pubs = [this](const std::vector<std::string> & j,
@@ -127,6 +178,8 @@ public:
       create_pubs(lift_joints_, "cmd_pos");
     }
     create_pubs(wheel_joints_, "cmd_vel");
+    last_ui_lift_angles_.assign(lift_joints_.size(), std::nan(""));
+    ui_steer_angles_.assign(steer_joints_.size(), 0.0);
 
     using Trigger = std_srvs::srv::Trigger;
     stairs_up_service_ = this->create_service<Trigger>(
@@ -197,9 +250,31 @@ private:
       {
         return std::nullopt;
       }
-      result[i] = position->second;
+      result[i] = position->second * lift_signs_[i];
     }
     return result;
+  }
+
+  void ui_lift_callback(const sensor_msgs::msg::JointState::SharedPtr msg)
+  {
+    if (!control_lift_ || stair_gait_.blocks_manual_control()) {
+      return;
+    }
+    const size_t first_active = lift_joints_.size() - active_lift_count_;
+    for (size_t i = first_active; i < lift_joints_.size(); ++i) {
+      for (size_t j = 0; j < msg->name.size() && j < msg->position.size(); ++j) {
+        if (msg->name[j] != lift_joints_[i] || !std::isfinite(msg->position[j])) {
+          continue;
+        }
+        const double logical_angle = msg->position[j] * lift_signs_[i];
+        if (!std::isfinite(last_ui_lift_angles_[i]) ||
+            std::abs(logical_angle - last_ui_lift_angles_[i]) > 1e-4) {
+          lift_angles_[i] = std::clamp(logical_angle, -1.2, 1.2);
+          last_ui_lift_angles_[i] = logical_angle;
+        }
+        break;
+      }
+    }
   }
 
   void joint_state_callback(const sensor_msgs::msg::JointState::SharedPtr msg)
@@ -221,9 +296,9 @@ private:
       if (previous != previous_wheel_positions_.end()) {
         const double joint_delta = position - previous->second;
         if (std::abs(joint_delta) <= maximum_wheel_delta_rad_) {
-          wheel_deltas.push_back(name.find("right") != std::string::npos ?
-                                       -joint_delta :
-                                       joint_delta);
+          const double side_sign = name.find("right") != std::string::npos ?
+            -1.0 : 1.0;
+          wheel_deltas.push_back(side_sign * joint_delta * wheel_command_sign_);
         }
       }
       previous_wheel_positions_[name] = position;
@@ -257,6 +332,10 @@ private:
     snake_teleop::StairDirection direction,
     std::string & message)
   {
+    if (!motor_enabled_) {
+      message = "motor power is disabled in the control UI";
+      return false;
+    }
     if (!control_lift_) {
       message = "lift control is disabled (launch with controller_lift:=true)";
       return false;
@@ -537,7 +616,9 @@ private:
       return;
     }
 
-    l_stick_y_ = apply_center_deadzone(axes[0], stick_deadzone_);
+    // ROS joy reports the horizontal stick axis opposite to the robot's
+    // positive-yaw convention: pushing left must request a left turn.
+    l_stick_y_ = -apply_center_deadzone(axes[0], stick_deadzone_);
 
     // 起動直後のtrigger軸は0.0になることがある。L2/R2の両方が一度
     // released側へ来るまで走行をarmせず、片側だけの初期値で走らせない。
@@ -565,7 +646,9 @@ private:
     }
 
     if (buttons[4] == 1 && l1_ready_) {
-      target_lift_idx_ = std::max(target_lift_idx_ - 1, 0);
+      target_lift_idx_ = std::max(
+        target_lift_idx_ - 1,
+        static_cast<int>(snake_teleop::kLiftJointCount - active_lift_count_));
       l1_ready_ = false;
       RCLCPP_INFO(this->get_logger(), "Selected Lift: %d", target_lift_idx_);
     } else if (buttons[4] == 0) {
@@ -602,7 +685,7 @@ private:
 
   void publish_lift_commands()
   {
-    if (!control_lift_) {
+    if (!control_lift_ || !motor_enabled_) {
       return;
     }
     for (size_t i = 0; i < lift_joints_.size(); ++i) {
@@ -611,7 +694,8 @@ private:
         continue;
       }
       auto msg = std_msgs::msg::Float64();
-      msg.data = lift_angles_[i];
+      const size_t first_active = lift_joints_.size() - active_lift_count_;
+      msg.data = i >= first_active ? lift_angles_[i] * lift_signs_[i] : 0.0;
       publisher->second->publish(msg);
     }
   }
@@ -620,8 +704,9 @@ private:
   {
     for (const auto & name : wheel_joints_) {
       auto msg = std_msgs::msg::Float64();
-      msg.data = (name.find("right") != std::string::npos) ? -current_speed_ :
-        current_speed_;
+      msg.data = motor_enabled_ ?
+        ((name.find("right") != std::string::npos) ? -current_speed_ :
+        current_speed_) * wheel_command_sign_ : 0.0;
       pubs_[name]->publish(msg);
     }
   }
@@ -647,7 +732,9 @@ private:
         std::min(steer_upper_limits_[i], max_steer_angle_rad_);
 
       auto msg = std_msgs::msg::Float64();
-      msg.data = std::clamp(curvature * steer_arc_lengths_[i], lower, upper);
+      const double target = ui_manual_steering_ ? ui_steer_angles_[i] :
+        curvature * steer_arc_lengths_[i];
+      msg.data = motor_enabled_ ? std::clamp(target, lower, upper) : 0.0;
       pubs_[steer_joints_[i]]->publish(msg);
     }
   }
@@ -732,11 +819,19 @@ private:
   bool initialized_;
   std::vector<std::string> steer_joints_, lift_joints_, wheel_joints_,
     target_frames_;
+  std::vector<double> lift_signs_;
+  std::vector<double> last_ui_lift_angles_;
+  std::vector<double> ui_steer_angles_;
   std::map<std::string, rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr>
   pubs_;
   rclcpp::Subscription<sensor_msgs::msg::Joy>::SharedPtr joy_sub_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr
     joint_state_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr ui_lift_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr ui_manual_mode_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr ui_motor_enable_sub_;
+  rclcpp::Subscription<std_msgs::msg::Float64MultiArray>::SharedPtr
+    ui_manual_angles_sub_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr robot_description_sub_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stairs_up_service_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stairs_down_service_;
@@ -762,7 +857,8 @@ private:
   double stick_deadzone_ = 0.1;
   double trigger_deadzone_ = 0.05;
   double joy_timeout_sec_ = 0.25;
-  double max_wheel_speed_ = 15.0;
+  double max_wheel_speed_ = 7.5;
+  double wheel_command_sign_ = 1.0;
   double max_steer_angle_rad_ = 0.5235987756;
   double lift_rate_rad_s_ = 1.0;
   double pending_forward_distance_m_ = 0.0;
@@ -773,6 +869,9 @@ private:
   bool joy_was_fresh_ = false;
   bool triggers_armed_ = false;
   bool control_lift_ = true;
+  bool ui_manual_steering_ = false;
+  bool motor_enabled_ = true;
+  size_t active_lift_count_ = snake_teleop::kLiftJointCount;
   bool joint_state_received_ = false;
   bool wheel_odometry_received_ = false;
   int target_lift_idx_ = 0;         // 現在選択中の Lift 関節 (0~3)

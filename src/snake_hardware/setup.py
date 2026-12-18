@@ -15,6 +15,8 @@ setup(
     entry_points={
         'console_scripts': [
             'can2ethernet_node = snake_hardware.can2ethernet_node:main',
+            'imu_state_node = snake_hardware.imu_state_node:main',
+            'camera_stream_node = snake_hardware.camera_stream_node:main',
         ],
     },
 )

@@ -30,6 +30,8 @@ struct StairGaitParameters
   double max_body_pitch_rad = 1.20;
   double max_lift_angle_rad = 1.20;
   double max_lift_rate_rad_s = 0.80;
+  // Lift joints are ordered tail-to-head; only the front-most joints may move.
+  std::size_t active_lift_count = kLiftJointCount;
   double wheel_speed_rad_s = 3.0;
   double wheel_radius_m = 0.060;
   double nominal_drive_efficiency = 0.75;

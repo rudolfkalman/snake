@@ -50,6 +50,9 @@ Index | 変数名          | 部位
 [3] Square   : 0x101 サーボ上げる
 [2] Triangle : 0x101 サーボ下げる
 [8] Create   : モータ電源OFF（ONは操作画面の電源ボタン）
+[9] Options  : Livox MID-360Sの走査停止（Idle）
+[11] L3      : 初期姿勢（Lift・Yawを中央、手動操舵で保持）
+[12] R3      : Livox MID-360Sの走査再開（Sampling）
 
 ----------------------------------------------------------------
 4. C++ 変数宣言コピー用
@@ -111,7 +114,7 @@ void joy_callback(const sensor_msgs::msg::Joy::SharedPtr msg) {
 stick_deadzone      : 0.10  スティック中央のデッドゾーン
 trigger_deadzone    : 0.05  L2/R2解放側のデッドゾーン
 joy_timeout         : 0.25  Joy更新停止から車輪を0にするまでの秒数
-max_wheel_speed     : 15.0  車輪の最大指令速度 [rad/s]
+max_wheel_speed     : 7.5   車輪の最大指令速度 [rad/s]
 max_steer_angle     : 0.5236 左スティック最大時のsteer基準角 [rad]（30度）
 lift_rate           : 1.0   右スティックでのlift変化速度 [rad/s]
 
