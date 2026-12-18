@@ -15,17 +15,55 @@ Visualization Manager:
       Description Source: Topic
       Description Topic:
         Value: /robot_description
-      Enabled: true
+      Enabled: false
       Name: RobotModel
       Visual Enabled: true
       Collision Enabled: false
-    - Class: rviz_default_plugins/TF
+    - Alpha: 0.35
+      Class: rviz_default_plugins/RobotModel
+      Collision Enabled: false
+      Description Source: Topic
+      Description Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /robot_description
       Enabled: true
+      Name: Ideal posture
+      TF Prefix: ideal
+      Visual Enabled: true
+    - Class: rviz_default_plugins/TF
+      Enabled: false
       Name: TF
+    - Class: rviz_default_plugins/PointCloud2
+      Enabled: true
+      Name: Livox
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: /livox/lidar
+      Size (m): 0.015
+      Style: Points
+      Color Transformer: Intensity
+      Position Transformer: XYZ
+      Decay Time: 0
+    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Name: IP Camera
+      Topic:
+        Depth: 2
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: /snake/camera/image
+      Transport Hint: raw
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48
-    Fixed Frame: base_link
+    Fixed Frame: ideal/base_link
     Frame Rate: 30
   Name: root
   Tools:
@@ -39,7 +77,7 @@ Visualization Manager:
       Focal Point: 0; 0; 0
       Pitch: 0.6
       Yaw: 0.8
-      Target Frame: base_link
+      Target Frame: world
 Window Geometry:
   Height: 800
   Width: 1200

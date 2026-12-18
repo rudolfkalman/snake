@@ -1,5 +1,20 @@
 <?xml version='1.0' encoding='utf-8'?>
-<robot name="snake_robot">
+<robot name="snake_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- MID-360S: position is a placeholder until the mount offset is measured.
+       Rz(+90) Rx(+90): lidar +Z faces base +X (front), lidar +X faces left. -->
+  <xacro:arg name="livox_x" default="0.0" />
+  <xacro:arg name="livox_y" default="0.0" />
+  <xacro:arg name="livox_z" default="0.0" />
+  <xacro:arg name="livox_roll" default="1.5707963267948966" />
+  <xacro:arg name="livox_pitch" default="0.0" />
+  <xacro:arg name="livox_yaw" default="1.5707963267948966" />
+  <link name="livox_frame" />
+  <joint name="livox_mount_joint" type="fixed">
+    <parent link="base_link" />
+    <child link="livox_frame" />
+    <origin xyz="$(arg livox_x) $(arg livox_y) $(arg livox_z)"
+            rpy="$(arg livox_roll) $(arg livox_pitch) $(arg livox_yaw)" />
+  </joint>
   <link name="base_link">
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />

@@ -6,6 +6,7 @@
 #include <QMainWindow>
 #include <QPushButton>
 #include <QSlider>
+#include <QSignalBlocker>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -19,6 +20,7 @@
 #include <sensor_msgs/msg/joy.hpp>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
+#include <std_srvs/srv/set_bool.hpp>
 
 class SnakeControlWindow final : public QMainWindow
 {
@@ -32,7 +34,8 @@ public:
     auto * info = new QLabel(
       "前後左右はゲームコントローラで操作します。\n"
       "通常はIK操舵、手動モードでは下の角度指定を使います。\n"
-      "DualSense: Create=モータOFF、×=開く、○=閉じる、□=上げる、△=下げる", root);
+      "DualSense: Create=モータOFF、L3=初期姿勢、Options=Livox停止、R3=Livox再開\n"
+      "×=開く、○=閉じる、□=上げる、△=下げる", root);
     layout->addWidget(info);
 
     enable_button_ = new QPushButton("モータ電源: OFF", root);
@@ -98,6 +101,39 @@ public:
       if (enabled) publish_manual_steering();
     });
 
+    reset_pose_button_ = new QPushButton("初期姿勢へ（Lift・Yawを中央）", root);
+    layout->addWidget(reset_pose_button_);
+    pose_status_ = new QLabel("初期姿勢へ戻すと、手動操舵モードで中央を保持します。", root);
+    layout->addWidget(pose_status_);
+    connect(reset_pose_button_, &QPushButton::clicked, this, [this]() {
+      for (auto * slider : lift_sliders_) {
+        const QSignalBlocker block(slider);
+        slider->setValue(0);
+      }
+      for (auto * slider : steer_sliders_) {
+        const QSignalBlocker block(slider);
+        slider->setValue(0);
+      }
+      manual_steer_mode_->setChecked(true);
+      std_msgs::msg::Bool mode;
+      mode.data = true;
+      manual_mode_pub_->publish(mode);
+      publish_lifts();
+      publish_manual_steering();
+      pose_status_->setText("中央への指令を送信。通常のIK操舵に戻すときは手動指定を解除。");
+    });
+
+    auto * lidar_buttons = new QGridLayout();
+    livox_stop_ = new QPushButton("Livox モータ停止", root);
+    livox_start_ = new QPushButton("Livox モータ再開", root);
+    lidar_buttons->addWidget(livox_stop_, 0, 0);
+    lidar_buttons->addWidget(livox_start_, 0, 1);
+    layout->addLayout(lidar_buttons);
+    livox_status_ = new QLabel("Livox: 未確認", root);
+    layout->addWidget(livox_status_);
+    connect(livox_stop_, &QPushButton::clicked, this, [this]() { set_livox_motor(false); });
+    connect(livox_start_, &QPushButton::clicked, this, [this]() { set_livox_motor(true); });
+
     auto * servo_label = new QLabel(
       "0x101 追加サーボ（ボタンを押すと端位置へ移動）", root);
     layout->addWidget(servo_label);
@@ -119,7 +155,7 @@ public:
     status_ = new QLabel("追加サーボ: 0° / 90°", root);
     layout->addWidget(status_);
     setCentralWidget(root);
-    resize(540, 620);
+    resize(650, 800);
 
     spin_timer_ = new QTimer(this);
     connect(spin_timer_, &QTimer::timeout, this, [this]() {
@@ -150,6 +186,39 @@ protected:
   }
 
 private:
+  void set_livox_motor(bool running)
+  {
+    if (!livox_client_->service_is_ready()) {
+      livox_status_->setText("Livox: ドライバの操作サービスに接続できません");
+      return;
+    }
+    livox_stop_->setEnabled(false);
+    livox_start_->setEnabled(false);
+    livox_status_->setText(running ? "Livox: 再開を要求中…" : "Livox: 停止を要求中…");
+    const auto generation = ++livox_request_generation_;
+    auto request = std::make_shared<std_srvs::srv::SetBool::Request>();
+    request->data = running;
+    const auto pending = livox_client_->async_send_request(request,
+      [this, running, generation](rclcpp::Client<std_srvs::srv::SetBool>::SharedFuture future) {
+        if (generation != livox_request_generation_) return;
+        ++livox_request_generation_;
+        const auto response = future.get();
+        livox_stop_->setEnabled(true);
+        livox_start_->setEnabled(true);
+        livox_status_->setText(response->success ?
+          (running ? "Livox: 再開指令を機器が受理" : "Livox: 停止指令を機器が受理") :
+          "Livox: " + QString::fromStdString(response->message));
+      });
+    QTimer::singleShot(4000, this, [this, generation, id = pending.request_id]() {
+      if (generation != livox_request_generation_) return;
+      ++livox_request_generation_;
+      livox_client_->remove_pending_request(id);
+      livox_stop_->setEnabled(true);
+      livox_start_->setEnabled(true);
+      livox_status_->setText("Livox: 応答なし（モータ状態は未確認）");
+    });
+  }
+
   void handle_controller_buttons(const std::vector<int32_t> & buttons)
   {
     const auto just_pressed = [this, &buttons](size_t index) {
@@ -172,6 +241,9 @@ private:
         enable_pub_->publish(msg);
       }
     }
+    if (just_pressed(11)) reset_pose_button_->click();  // L3: center lift/yaw
+    if (just_pressed(9)) set_livox_motor(false);         // Options: stop scanning
+    if (just_pressed(12)) set_livox_motor(true);         // R3: resume scanning
     previous_buttons_ = buttons;
   }
 
@@ -196,6 +268,12 @@ private:
     msg.name.insert(msg.name.end(),
       {"wheel_joint_1", "wheel_joint_2", "wheel_joint_3", "wheel_joint_4", "wheel_joint_5"});
     msg.position.insert(msg.position.end(), 5, 0.0);
+    msg.name.insert(msg.name.end(),
+      {"yaw_joint_1", "yaw_joint_2", "yaw_joint_3", "yaw_joint_4"});
+    for (const auto * slider : steer_sliders_) {
+      msg.position.push_back(static_cast<double>(slider->value()) *
+        0.017453292519943295);
+    }
     lift_pub_->publish(msg);
   }
 
@@ -223,13 +301,21 @@ private:
     node_->create_publisher<std_msgs::msg::Float64MultiArray>(
       "/snake/hardware/manual_steer_angles", 10);
   rclcpp::Subscription<sensor_msgs::msg::Joy>::SharedPtr joy_sub_;
+  rclcpp::Client<std_srvs::srv::SetBool>::SharedPtr livox_client_ =
+    node_->create_client<std_srvs::srv::SetBool>("/snake/livox/set_motor");
+  uint64_t livox_request_generation_ = 0;
   std::vector<int32_t> previous_buttons_;
   std::array<QSlider *, 4> lift_sliders_{};
   std::array<QSlider *, 4> steer_sliders_{};
   QCheckBox * manual_steer_mode_ = nullptr;
   QTimer * spin_timer_ = nullptr;
   QPushButton * enable_button_ = nullptr;
+  QPushButton * reset_pose_button_ = nullptr;
   QLabel * status_ = nullptr;
+  QLabel * pose_status_ = nullptr;
+  QLabel * livox_status_ = nullptr;
+  QPushButton * livox_stop_ = nullptr;
+  QPushButton * livox_start_ = nullptr;
   int servo_a_ = 0;
   int servo_b_ = 90;
 };

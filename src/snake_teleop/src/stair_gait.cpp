@@ -88,6 +88,11 @@ bool StairGait::validate_parameters(std::string *error) const
   {
     return reject("stair joint limits and rate must be positive");
   }
+  if (parameters_.active_lift_count == 0 ||
+    parameters_.active_lift_count > kLiftJointCount)
+  {
+    return reject("active lift count must be between one and four");
+  }
   if (!(parameters_.wheel_speed_rad_s > 0.0) ||
     !(parameters_.descent_wheel_speed_rad_s > 0.0) ||
     !(parameters_.nominal_drive_efficiency > 0.0))
@@ -309,8 +314,11 @@ StairGait::profile(double progress_m, StairDirection direction) const
 
   std::array<double, kLiftJointCount> result{};
   for (std::size_t i = 0; i < kLiftJointCount; ++i) {
-    result[i] = clamp_symmetric(module_pitch_rad[i + 1U] - module_pitch_rad[i],
-                                parameters_.max_lift_angle_rad);
+    const std::size_t first_active = kLiftJointCount - parameters_.active_lift_count;
+    if (i >= first_active) {
+      result[i] = clamp_symmetric(module_pitch_rad[i + 1U] - module_pitch_rad[i],
+                                  parameters_.max_lift_angle_rad);
+    }
   }
   return result;
 }
