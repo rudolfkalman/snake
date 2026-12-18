@@ -19,9 +19,11 @@ PAGE = """<!doctype html><html lang=\"ja\"><meta charset=\"utf-8\">
 <h1>Snake controller bridge</h1>
 <p>Windows に Bluetooth 接続したコントローラーのボタンを押してください。</p>
 <p id=\"status\">コントローラーを待っています</p>
+<pre id=\"echo\">axes / buttons: -</pre>
 <p>このページを開いている間だけ /joy に入力を送ります。終了するときはページを閉じてください。</p>
 <script>
 const status = document.getElementById('status');
+const echo = document.getElementById('echo');
 let sending = false;
 setInterval(async () => {
   if (sending) return;
@@ -31,6 +33,7 @@ setInterval(async () => {
     status.textContent = `${pad.id}: 標準 Gamepad マッピングがありません`;
     return;
   }
+  echo.textContent = `axes: ${[...pad.axes].map(v => v.toFixed(2)).join(', ')}\nbuttons: ${pad.buttons.map((b, i) => `${i}:${b.value.toFixed(2)}`).join(' ')}`;
   sending = true;
   try {
     const response = await fetch('/update', {

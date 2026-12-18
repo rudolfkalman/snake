@@ -8,7 +8,7 @@ from launch.actions import (
     IncludeLaunchDescription,
     SetEnvironmentVariable,
 )
-from launch.conditions import UnlessCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -19,7 +19,6 @@ def generate_launch_description():
     xacro_file = os.path.join(pkg_description, 'urdf', 'snake.xacro')
     world_file = os.path.join(pkg_description, 'worlds', 'world.sdf')
     rviz_config = os.path.join(pkg_description, 'config', 'snake.rviz')
-    gui_config_path = os.path.join(pkg_description, 'config', 'gz_config.config')
 
     controller_lift = LaunchConfiguration('controller_lift')
     spawn_x = LaunchConfiguration('spawn_x')
@@ -44,7 +43,7 @@ def generate_launch_description():
         PythonLaunchDescriptionSource([
             os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')
         ]),
-        launch_arguments={'gz_args': f'-r {world_file} --gui-config {gui_config_path} '}.items(),
+        launch_arguments={'gz_args': f'-r -s {world_file}'}.items(),
     )
 
     # --- ブリッジ設定の統合 ---
@@ -72,6 +71,7 @@ def generate_launch_description():
         bridge_args.append(f'/model/snake/joint/{w}/cmd_vel@std_msgs/msg/Float64]gz.msgs.Double')
 
     return LaunchDescription([
+        DeclareLaunchArgument('show_rviz', default_value='false'),
         DeclareLaunchArgument(
             'controller_lift',
             default_value='true',
@@ -190,7 +190,8 @@ def generate_launch_description():
             package='rviz2',
             executable='rviz2',
             arguments=['-d', rviz_config] if os.path.exists(rviz_config) else [],
-            parameters=[{'use_sim_time': True}]
+            parameters=[{'use_sim_time': True}],
+            condition=IfCondition(LaunchConfiguration('show_rviz')),
         ),
 
         # Joyノード
