@@ -4,42 +4,72 @@
 <xacro:include filename="$(find snake_description)/urdf/materials.xacro" />
 <xacro:include filename="$(find snake_description)/urdf/snake.trans" />
 
-<!-- Real-machine assumptions.  Each complete module is approximately 1 kg. -->
-<xacro:property name="module_mass_kg" value="1.0"/>
-<xacro:property name="lidar_mass_kg" value="0.1"/>
-<xacro:property name="module_cad_mass_kg" value="${6.9808 + 2.0 * 1.8496 + 5.2856 + 2.0184}"/>
-<xacro:property name="end_cad_mass_kg" value="${6.9808 + 2.0 * 1.8496}"/>
-<xacro:property name="module_mass_scale" value="${module_mass_kg / module_cad_mass_kg}"/>
-<xacro:property name="end_mass_scale" value="${(module_mass_kg - lidar_mass_kg) / end_cad_mass_kg}"/>
+<!-- =========================================================================
+     Real-machine geometry & actuator specifications (from 全体ASSY.step)
+     - 5-module configuration (tail -> head along +X, width Y, up +Z)
+     - Module wheel-axle pitch: 0.3125 m (312.5 mm)
+     - Joint axis order (tail -> head): steer (Z, +0.1065 m) -> lift (Y, +0.1165 m) -> next axle (+0.0895 m)
+     - Tires: diameter 0.080 m (radius 0.040 m), width 0.0292 m, outer track width 0.1686 m
+     - Wheel motors: 3633 DC geared motor (per module)
+     - Lift servo (pitch): 1x 12 V 150 kgf*cm DSSERVO per joint (alternating +Y/-Y mounting)
+     - Steer servo (yaw): 1x 12 V 30 kgf*cm FEETECH STS3215 per joint (1:1 gear drive at pivot)
+     - Target mass: 1.0 kg per module (5.0 kg total)
+     - Front collection mechanism (本番用_回収機構): rigidly integrated into base_end_1
+     ========================================================================= -->
 
-<!-- FEETECH STS3215-C018 at 12 V.  Stall is an absolute peak, not continuous torque. -->
-<xacro:property name="servo_stall_torque_nm" value="${30.0 * 9.80665 * 0.01}"/>
-<xacro:property name="servo_rated_torque_nm" value="${10.0 * 9.80665 * 0.01}"/>
-<xacro:property name="servo_no_load_speed_rad_s" value="${(60.0 * 3.141592653589793 / 180.0) / 0.222}"/>
-<!-- Each lift is driven from both sides by two matched servos. -->
-<xacro:property name="lift_servo_count" value="2"/>
-<xacro:property name="lift_stall_torque_nm" value="${lift_servo_count * servo_stall_torque_nm}"/>
-<xacro:property name="lift_rated_torque_nm" value="${lift_servo_count * servo_rated_torque_nm}"/>
+<xacro:property name="pi_val" value="3.141592653589793"/>
+<xacro:property name="half_pi" value="1.5707963267948966"/>
 
-<!-- Dry generic rubber and FDM plastic starting values; tune against the real surfaces. -->
+<!-- Geometry constants [m] -->
+<xacro:property name="wheel_radius_m" value="0.040"/>
+<xacro:property name="wheel_width_m" value="0.0292"/>
+<xacro:property name="wheel_half_track_m" value="0.0697"/> <!-- outer width = 2*(0.0697 + 0.0146) = 0.1686 m -->
+<xacro:property name="dx_wheel_to_steer_m" value="0.1065"/>
+<xacro:property name="dx_steer_to_lift_m" value="0.1165"/>
+<xacro:property name="dx_lift_to_wheel_m" value="0.0895"/> <!-- sum = 0.3125 m -->
+
+<!-- Mass distribution: 1.00 kg per module (total = 5.00 kg) -->
+<xacro:property name="base_start_mass_kg" value="0.58"/> <!-- base_start (0.58) + 2*wheel (0.20) + arm_yaw (0.22) = 1.00 kg -->
+<xacro:property name="base_mid_mass_kg" value="0.48"/> <!-- arm_pitch (0.10) + base_mid (0.48) + 2*wheel (0.20) + arm_yaw (0.22) = 1.00 kg -->
+<xacro:property name="wheel_mass_kg" value="0.10"/>
+<xacro:property name="arm_yaw_mass_kg" value="0.22"/>
+<xacro:property name="arm_pitch_mass_kg" value="0.10"/>
+<xacro:property name="lidar_mass_kg" value="0.265"/> <!-- Livox Mid-360 nominal mass -->
+<xacro:property name="base_end_mass_kg" value="0.435"/> <!-- arm_pitch3 (0.10) + base_end (0.435) + 2*wheel (0.20) + lidar (0.265) = 1.00 kg -->
+
+<!-- Actuator specifications -->
+<!-- Lift (pitch): 1x 12 V 150 kgf*cm DSSERVO (150 * 9.80665 * 0.01 = 14.71 N*m stall) -->
+<xacro:property name="lift_servo_count" value="1"/>
+<xacro:property name="lift_stall_torque_nm" value="${lift_servo_count * 150.0 * 9.80665 * 0.01}"/>
+<!-- Steer (yaw): 1x 12 V 30 kgf*cm STS3215 (30 * 9.80665 * 0.01 = 2.94 N*m stall) -->
+<xacro:property name="steer_stall_torque_nm" value="${30.0 * 9.80665 * 0.01}"/>
+<xacro:property name="servo_no_load_speed_rad_s" value="${(60.0 * pi_val / 180.0) / 0.222}"/>
+
+<!-- Contact friction starting values (rubber tires & FDM plastic chassis) -->
 <xacro:property name="tire_friction" value="0.9"/>
 <xacro:property name="plastic_friction" value="0.5"/>
 
-<xacro:macro name="scaled_inertial" params="xyz rpy mass ixx iyy izz ixy iyz ixz">
+<!-- Solid box & cylinder inertia helper macros -->
+<xacro:macro name="box_inertial" params="mass lx ly lz xyz='0 0 0'">
   <inertial>
-    <origin xyz="${xyz}" rpy="${rpy}"/>
-    <mass value="${mass * module_mass_scale}"/>
-    <inertia ixx="${ixx * module_mass_scale}" iyy="${iyy * module_mass_scale}" izz="${izz * module_mass_scale}"
-             ixy="${ixy * module_mass_scale}" iyz="${iyz * module_mass_scale}" ixz="${ixz * module_mass_scale}"/>
+    <origin xyz="${xyz}" rpy="0 0 0"/>
+    <mass value="${mass}"/>
+    <inertia ixx="${mass * (ly*ly + lz*lz) / 12.0}"
+             iyy="${mass * (lx*lx + lz*lz) / 12.0}"
+             izz="${mass * (lx*lx + ly*ly) / 12.0}"
+             ixy="0" iyz="0" ixz="0"/>
   </inertial>
 </xacro:macro>
 
-<xacro:macro name="end_scaled_inertial" params="xyz rpy mass ixx iyy izz ixy iyz ixz">
+<xacro:macro name="wheel_inertial" params="mass r l">
+  <!-- Cylinder axis along Y -->
   <inertial>
-    <origin xyz="${xyz}" rpy="${rpy}"/>
-    <mass value="${mass * end_mass_scale}"/>
-    <inertia ixx="${ixx * end_mass_scale}" iyy="${iyy * end_mass_scale}" izz="${izz * end_mass_scale}"
-             ixy="${ixy * end_mass_scale}" iyz="${iyz * end_mass_scale}" ixz="${ixz * end_mass_scale}"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <mass value="${mass}"/>
+    <inertia ixx="${mass * (3.0*r*r + l*l) / 12.0}"
+             iyy="${0.5 * mass * r * r}"
+             izz="${mass * (3.0*r*r + l*l) / 12.0}"
+             ixy="0" iyz="0" ixz="0"/>
   </inertial>
 </xacro:macro>
 
@@ -57,8 +87,95 @@
   </gazebo>
 </xacro:macro>
 
-<!-- Coordinate-only root.  A tiny explicit inertia prevents simulators from
-     substituting their usual 1 kg default for an inertial-less root link. -->
+<!-- Reusable wheel link macro (collision: exact cylinder R=0.040 m, L=0.0292 m) -->
+<xacro:macro name="snake_wheel_link" params="name side">
+  <link name="${name}">
+    <xacro:wheel_inertial mass="${wheel_mass_kg}" r="${wheel_radius_m}" l="${wheel_width_m}"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://snake_description/meshes/v2_wheel_${side}.stl" scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="opaque160160160"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="${half_pi} 0 0"/>
+      <geometry>
+        <cylinder radius="${wheel_radius_m}" length="${wheel_width_m}"/>
+      </geometry>
+    </collision>
+  </link>
+</xacro:macro>
+
+<!-- Reusable middle-module chassis link macro (base1_1..base3_1) -->
+<xacro:macro name="snake_mid_base_link" params="name">
+  <link name="${name}">
+    <xacro:box_inertial mass="${base_mid_mass_kg}" lx="0.180" ly="0.101" lz="0.065" xyz="0.0 0.0 0.008"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://snake_description/meshes/v2_base_mid.stl" scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="opaque160160160"/>
+    </visual>
+    <!-- Main chassis box: ground clearance 15.0 mm (Z = -0.0250..+0.0398), clear of wheels & joints -->
+    <collision>
+      <origin xyz="0.017 0.0 0.0074" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.138 0.101 0.0648"/>
+      </geometry>
+    </collision>
+  </link>
+</xacro:macro>
+
+<!-- Reusable yaw-arm link macro (上下1 / 上下1 Copy; servo_side='left' -> +Y, 'right' -> -Y) -->
+<xacro:macro name="snake_arm_yaw_link" params="name servo_side">
+  <xacro:property name="servo_y" value="${0.068 if servo_side == 'left' else -0.068}"/>
+  <link name="${name}">
+    <xacro:box_inertial mass="${arm_yaw_mass_kg}" lx="0.130" ly="0.110" lz="0.055" xyz="0.075 ${0.015 if servo_side == 'left' else -0.015} 0.005"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://snake_description/meshes/v2_arm_yaw_${servo_side}.stl" scale="0.001 0.001 0.001"/>
+      </geometry>
+      <material name="opaque160160160"/>
+    </visual>
+    <!-- Central arm body (STS3215 + U-fork bridge), clear of rear/front chassis boxes -->
+    <collision>
+      <origin xyz="0.044 0.0 0.006" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.064 0.094 0.062"/>
+      </geometry>
+    </collision>
+    <!-- Side-mounted DSSERVO 150 kg housing (clear of inner chassis Y=+-0.0505 and tires) -->
+    <collision>
+      <origin xyz="0.100 ${servo_y} 0.0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.088 0.028 0.030"/>
+      </geometry>
+    </collision>
+  </link>
+</xacro:macro>
+
+<!-- Lightweight pitch-hub link (child of lift_* joint; rigidly attached to next base*_1 via Rigid_*) -->
+<xacro:macro name="snake_arm_pitch_link" params="name">
+  <link name="${name}">
+    <xacro:box_inertial mass="${arm_pitch_mass_kg}" lx="0.050" ly="0.095" lz="0.050" xyz="0.015 0 0"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="${half_pi} 0 0"/>
+      <geometry>
+        <cylinder radius="0.005" length="0.090"/>
+      </geometry>
+      <material name="steel_satin"/>
+    </visual>
+  </link>
+</xacro:macro>
+
+<!-- =========================================================================
+     LINKS
+     ========================================================================= -->
+
+<!-- Coordinate-only root at tail ground projection (base_start_1 wheel bottom sits at Z = 0.000 m). -->
 <link name="base_link">
   <inertial>
     <mass value="1e-6"/>
@@ -66,172 +183,314 @@
   </inertial>
 </link>
 
+<!-- Module 0 (Tail): 左右1 Copy (saikoubi + switching hub + rear camera) -->
 <link name="base_start_1">
-  <xacro:scaled_inertial xyz="0.0445 0.0026 -0.0416" rpy="0 0 0" mass="6.98088" ixx="0.007612" iyy="0.015423" izz="0.016385" ixy="-7.3e-05" iyz="1.2e-05" ixz="0.001165"/>
-  <visual><origin xyz="0.020014 -0.04 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base_start_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="0.020014 -0.04 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base_start_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  <xacro:box_inertial mass="${base_start_mass_kg}" lx="0.210" ly="0.101" lz="0.080" xyz="-0.015 0.0 0.015"/>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://snake_description/meshes/v2_base_start.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="opaque160160160"/>
+  </visual>
+  <!-- Main tail chassis (ground clearance 15.0 mm: Z = -0.0250..+0.0400) -->
+  <collision>
+    <origin xyz="-0.0035 0.0 0.0075" rpy="0 0 0"/>
+    <geometry>
+      <box size="0.183 0.101 0.065"/>
+    </geometry>
+  </collision>
+  <!-- Top switching hub & raised rear lid (Z = +0.040..+0.0786) -->
+  <collision>
+    <origin xyz="-0.048 0.0 0.0593" rpy="0 0 0"/>
+    <geometry>
+      <box size="0.070 0.104 0.0386"/>
+    </geometry>
+  </collision>
+  <!-- Rear camera housing (protrudes to X = -0.1167) -->
+  <collision>
+    <origin xyz="-0.105 0.0 0.001" rpy="0 0 0"/>
+    <geometry>
+      <box size="0.024 0.042 0.042"/>
+    </geometry>
+  </collision>
 </link>
-<link name="wheel_left_start_1">
-  <xacro:scaled_inertial xyz="0 -0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="0.006709 0.005 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left_start_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="0.006709 0.005 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left_start_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_right_start_1">
-  <xacro:scaled_inertial xyz="0 0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="0.006709 -0.09 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right_start_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="0.006709 -0.09 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right_start_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm_pitch_start_1">
-  <xacro:scaled_inertial xyz="0.0843 -0.0290 0.0023" rpy="0 0 0" mass="5.2856" ixx="0.00839" iyy="0.007991" izz="0.011518" ixy="0.002081" iyz="2.5e-05" ixz="-3.6e-05"/>
-  <visual><origin xyz="-0.077 -0.09 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch_start_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.077 -0.09 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch_start_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm-yaw_start_1">
-  <xacro:scaled_inertial xyz="0.0568 0.0024 0.0153" rpy="0 0 0" mass="2.0184" ixx="0.001234" iyy="0.004464" izz="0.005562" ixy="-4e-06" iyz="-1e-06" ixz="-5.5e-05"/>
-  <visual><origin xyz="-0.189986 -0.04 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw_start_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.189986 -0.04 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw_start_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
+<xacro:snake_wheel_link name="wheel_left_start_1" side="left"/>
+<xacro:snake_wheel_link name="wheel_right_start_1" side="right"/>
+<xacro:snake_arm_yaw_link name="arm-yaw_start_1" servo_side="left"/>
+<xacro:snake_arm_pitch_link name="arm_pitch_start_1"/>
 
-<link name="base1_1">
-  <xacro:scaled_inertial xyz="0.0445 0.0026 -0.0416" rpy="0 0 0" mass="6.9808" ixx="0.0076" iyy="0.0154" izz="0.0163" ixy="-7.3e-05" iyz="1.2e-05" ixz="0.0011"/>
-  <visual><origin xyz="-0.304986 -0.0425 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base1_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.304986 -0.0425 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base1_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_left1_1">
-  <xacro:scaled_inertial xyz="0 -0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-0.318291 0.0025 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left1_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.318291 0.0025 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left1_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_right1_1">
-  <xacro:scaled_inertial xyz="0 0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-0.318291 -0.0925 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right1_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.318291 -0.0925 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right1_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm_pitch1_1">
-  <xacro:scaled_inertial xyz="0.0843 -0.0290 0.0023" rpy="0 0 0" mass="5.2856" ixx="0.00839" iyy="0.007991" izz="0.011518" ixy="0.002081" iyz="2.5e-05" ixz="-3.6e-05"/>
-  <visual><origin xyz="-0.402 -0.0925 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch1_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.402 -0.0925 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch1_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm-yaw1_1">
-  <xacro:scaled_inertial xyz="0.0568 0.0024 0.0153" rpy="0 0 0" mass="2.0184" ixx="0.001234" iyy="0.004464" izz="0.005562" ixy="-4e-06" iyz="-1e-06" ixz="-5.5e-05"/>
-  <visual><origin xyz="-0.514986 -0.0425 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw1_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.514986 -0.0425 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw1_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
+<!-- Module 1: No.2 -->
+<xacro:snake_mid_base_link name="base1_1"/>
+<xacro:snake_wheel_link name="wheel_left1_1" side="left"/>
+<xacro:snake_wheel_link name="wheel_right1_1" side="right"/>
+<xacro:snake_arm_yaw_link name="arm-yaw1_1" servo_side="right"/>
+<xacro:snake_arm_pitch_link name="arm_pitch1_1"/>
 
-<link name="base3_1">
-  <xacro:scaled_inertial xyz="0.0445 0.0026 -0.0416" rpy="0 0 0" mass="6.9808" ixx="0.0076" iyy="0.0154" izz="0.0163" ixy="-7.3e-05" iyz="1.2e-05" ixz="0.0011"/>
-  <visual><origin xyz="-0.954986 -0.0475 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base3_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.954986 -0.0475 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base3_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_left3_1">
-  <xacro:scaled_inertial xyz="0 -0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-0.968291 -0.0025 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left3_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.968291 -0.0025 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left3_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_right3_1">
-  <xacro:scaled_inertial xyz="0 0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-0.968291 -0.0975 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right3_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-0.968291 -0.0975 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right3_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm_pitch3_1">
-  <xacro:scaled_inertial xyz="0.0843 -0.0290 0.0023" rpy="0 0 0" mass="5.2856" ixx="0.00839" iyy="0.007991" izz="0.011518" ixy="0.002081" iyz="2.5e-05" ixz="-3.6e-05"/>
-  <visual><origin xyz="-1.052 -0.0975 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch3_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.052 -0.0975 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch3_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm-yaw3_1">
-  <xacro:scaled_inertial xyz="0.0568 0.0024 0.0153" rpy="0 0 0" mass="2.0184" ixx="0.001234" iyy="0.004464" izz="0.005562" ixy="-4e-06" iyz="-1e-06" ixz="-5.5e-05"/>
-  <visual><origin xyz="-1.164986 -0.0475 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw3_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.164986 -0.0475 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw3_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
+<!-- Module 2: No.3 -->
+<xacro:snake_mid_base_link name="base2_1"/>
+<xacro:snake_wheel_link name="wheel_left2_1" side="left"/>
+<xacro:snake_wheel_link name="wheel_right2_1" side="right"/>
+<xacro:snake_arm_yaw_link name="arm-yaw2_1" servo_side="left"/>
+<xacro:snake_arm_pitch_link name="arm_pitch2_1"/>
 
-<link name="base4_1">
-  <xacro:scaled_inertial xyz="0.0445 0.0026 -0.0416" rpy="0 0 0" mass="6.9808" ixx="0.0076" iyy="0.0154" izz="0.0163" ixy="-7.3e-05" iyz="1.2e-05" ixz="0.0011"/>
-  <visual><origin xyz="-1.279986 -0.05 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base4_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.279986 -0.05 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base4_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_left4_1">
-  <xacro:scaled_inertial xyz="0 -0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-1.293291 -0.005 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left4_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.293291 -0.005 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left4_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_right4_1">
-  <xacro:scaled_inertial xyz="0 0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-1.293291 -0.1 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right4_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.293291 -0.1 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right4_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm_pitch4_1">
-  <xacro:scaled_inertial xyz="0.0843 -0.0290 0.0023" rpy="0 0 0" mass="5.2856" ixx="0.00839" iyy="0.007991" izz="0.011518" ixy="0.002081" iyz="2.5e-05" ixz="-3.6e-05"/>
-  <visual><origin xyz="-1.377 -0.1 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch4_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.377 -0.1 -0.0"/><geometry><mesh filename="package://snake_description/meshes/arm_pitch4_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="arm-yaw4_1">
-  <xacro:scaled_inertial xyz="0.0568 0.0024 0.0153" rpy="0 0 0" mass="2.0184" ixx="0.001234" iyy="0.004464" izz="0.005562" ixy="-4e-06" iyz="-1e-06" ixz="-5.5e-05"/>
-  <visual><origin xyz="-1.489986 -0.05 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw4_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.489986 -0.05 -0.044108"/><geometry><mesh filename="package://snake_description/meshes/arm-yaw4_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
+<!-- Module 3: No.2 -->
+<xacro:snake_mid_base_link name="base3_1"/>
+<xacro:snake_wheel_link name="wheel_left3_1" side="left"/>
+<xacro:snake_wheel_link name="wheel_right3_1" side="right"/>
+<xacro:snake_arm_yaw_link name="arm-yaw3_1" servo_side="right"/>
+<xacro:snake_arm_pitch_link name="arm_pitch3_1"/>
 
+<!-- Module 4 (Head): No.1 / Front + fixed 本番用_回収機構 + upper frame + front camera -->
 <link name="base_end_1">
-  <xacro:end_scaled_inertial xyz="0.0445 0.0026 -0.0416" rpy="0 0 0" mass="6.9808" ixx="0.0076" iyy="0.0154" izz="0.0163" ixy="-7.3e-05" iyz="1.2e-05" ixz="0.0011"/>
-  <visual><origin xyz="-1.604986 -0.0525 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base_end_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.604986 -0.0525 -0.046108"/><geometry><mesh filename="package://snake_description/meshes/base_end_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  <xacro:box_inertial mass="${base_end_mass_kg}" lx="0.240" ly="0.105" lz="0.110" xyz="0.045 0.0 0.030"/>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://snake_description/meshes/v2_base_end.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="opaque160160160"/>
+  </visual>
+  <!-- 1) Front chassis body (Z = -0.0250..+0.0566, ground clearance 15.0 mm) -->
+  <collision>
+    <origin xyz="-0.0005 0.0 0.0158" rpy="0 0 0"/>
+    <geometry>
+      <box size="0.103 0.101 0.0816"/>
+    </geometry>
+  </collision>
+  <!-- 2) 本番用_回収機構 lower frame/spring frame (Z = -0.0289..+0.0411 -> ground clearance 11.1 mm) -->
+  <collision>
+    <origin xyz="0.063 0.0 0.0061" rpy="0 0 0"/>
+    <geometry>
+      <box size="0.035 0.083 0.070"/>
+    </geometry>
+  </collision>
+  <!-- 3) 本番用_回収機構 main collector body (Z = -0.0254..+0.0396 -> ground clearance 14.6 mm) -->
+  <collision>
+    <origin xyz="0.109 0.0 0.0071" rpy="0 0 0"/>
+    <geometry>
+      <box size="0.054 0.101 0.065"/>
+    </geometry>
+  </collision>
+  <!-- 4) 本番用_回収機構 front caster tip (X = +0.136..+0.171, Z = -0.0242..+0.0118 -> clearance 15.8 mm) -->
+  <collision>
+    <origin xyz="0.1535 0.0 -0.0062" rpy="0 0 0"/>
+    <geometry>
+      <box size="0.035 0.100 0.036"/>
+    </geometry>
+  </collision>
+  <!-- 5) Upper sensor/LiDAR mounting bridge (コンポーネント25 + lidarいた) -->
+  <collision>
+    <origin xyz="0.0595 0.0 0.0753" rpy="0 0 0"/>
+    <geometry>
+      <box size="0.147 0.107 0.070"/>
+    </geometry>
+  </collision>
+  <!-- 6) Front camera housing on top -->
+  <collision>
+    <origin xyz="0.125 0.0 0.131" rpy="0 0 0"/>
+    <geometry>
+      <box size="0.031 0.042 0.042"/>
+    </geometry>
+  </collision>
 </link>
-<link name="wheel_left_end_1">
-  <xacro:end_scaled_inertial xyz="0 -0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-1.618291 -0.0075 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left_end_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.618291 -0.0075 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_left_end_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
-<link name="wheel_right_end_1">
-  <xacro:end_scaled_inertial xyz="0 0.015 0" rpy="0 0 0" mass="1.8496" ixx="0.001295" iyy="0.002312" izz="0.001295" ixy="0" iyz="0" ixz="0"/>
-  <visual><origin xyz="-1.618291 -0.1025 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right_end_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="opaque160160160"/></visual>
-  <collision><origin xyz="-1.618291 -0.1025 -0.002054"/><geometry><mesh filename="package://snake_description/meshes/wheel_right_end_1.stl" scale="0.001 0.001 0.001"/></geometry></collision>
-</link>
+<xacro:snake_wheel_link name="wheel_left_end_1" side="left"/>
+<xacro:snake_wheel_link name="wheel_right_end_1" side="right"/>
 
+<!-- =========================================================================
+     JOINTS (18 movable: 4 steer + 4 lift + 10 wheel; 6 fixed: Rigid_1,3..6 + end_lidar_joint)
+     Kinematic order per inter-module joint (tail -> head): steer (Z) -> lift (Y) -> Rigid (next axle)
+     ========================================================================= -->
 
-<joint name="Rigid_1" type="fixed"><origin xyz="-0.020014 0.04 0.046108"/><parent link="base_link"/><child link="base_start_1"/></joint>
+<!-- Root to tail module wheel axle (Z = +0.040 m so wheel bottom rests at Z = 0.000 m) -->
+<joint name="Rigid_1" type="fixed">
+  <origin xyz="0 0 ${wheel_radius_m}" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="base_start_1"/>
+</joint>
 
-<joint name="wheel_right_base" type="continuous"><origin xyz="0.013305 -0.045 -0.06"/><parent link="base_start_1"/><child link="wheel_left_start_1"/><axis xyz="0.0 -1.0 0.0"/></joint>
-<joint name="wheel_left_base" type="continuous"><origin xyz="0.013305 0.05 -0.06"/><parent link="base_start_1"/><child link="wheel_right_start_1"/><axis xyz="0.0 1.0 0.0"/></joint>
+<!-- Module 0 wheels & Joint 0 (steer_base -> lift_base -> Rigid_3) -->
+<joint name="wheel_left_base" type="continuous">
+  <origin xyz="0 ${wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base_start_1"/>
+  <child link="wheel_left_start_1"/>
+  <axis xyz="0 1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
+<joint name="wheel_right_base" type="continuous">
+  <origin xyz="0 ${-wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base_start_1"/>
+  <child link="wheel_right_start_1"/>
+  <axis xyz="0 -1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
+<joint name="steer_base" type="revolute">
+  <origin xyz="${dx_wheel_to_steer_m} 0 0" rpy="0 0 0"/>
+  <parent link="base_start_1"/>
+  <child link="arm-yaw_start_1"/>
+  <axis xyz="0 0 1"/>
+  <limit lower="-1.5708" upper="1.5708" effort="${steer_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/>
+  <dynamics damping="0.3" friction="0.05"/>
+</joint>
+<joint name="lift_base" type="revolute">
+  <origin xyz="${dx_steer_to_lift_m} 0 0" rpy="0 0 0"/>
+  <parent link="arm-yaw_start_1"/>
+  <child link="arm_pitch_start_1"/>
+  <axis xyz="0 1 0"/>
+  <limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/>
+  <dynamics damping="0.3" friction="0.05"/>
+</joint>
+<joint name="Rigid_3" type="fixed">
+  <origin xyz="${dx_lift_to_wheel_m} 0 0" rpy="0 0 0"/>
+  <parent link="arm_pitch_start_1"/>
+  <child link="base1_1"/>
+</joint>
 
-<joint name="lift_base" type="revolute"><origin xyz="0.097014 0.05 -0.046108"/><parent link="base_start_1"/><child link="arm_pitch_start_1"/><axis xyz="0.0 1.0 0.0"/><limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="steer_base" type="revolute"><origin xyz="0.112986 -0.05 0.044108"/><parent link="arm_pitch_start_1"/><child link="arm-yaw_start_1"/><axis xyz="0.0 0.0 1.0"/><limit lower="-1.5708" upper="1.5708" effort="${servo_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="Rigid_3" type="fixed"><origin xyz="0.115 0.0025 0.002"/><parent link="arm-yaw_start_1"/><child link="base1_1"/></joint>
+<!-- Module 1 wheels & Joint 1 (steer1 -> lift1 -> Rigid_4) -->
+<joint name="wheel_left1" type="continuous">
+  <origin xyz="0 ${wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base1_1"/>
+  <child link="wheel_left1_1"/>
+  <axis xyz="0 1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
+<joint name="wheel_right1" type="continuous">
+  <origin xyz="0 ${-wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base1_1"/>
+  <child link="wheel_right1_1"/>
+  <axis xyz="0 -1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
+<joint name="steer1" type="revolute">
+  <origin xyz="${dx_wheel_to_steer_m} 0 0" rpy="0 0 0"/>
+  <parent link="base1_1"/>
+  <child link="arm-yaw1_1"/>
+  <axis xyz="0 0 1"/>
+  <limit lower="-1.5708" upper="1.5708" effort="${steer_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/>
+  <dynamics damping="0.3" friction="0.05"/>
+</joint>
+<joint name="lift1" type="revolute">
+  <origin xyz="${dx_steer_to_lift_m} 0 0" rpy="0 0 0"/>
+  <parent link="arm-yaw1_1"/>
+  <child link="arm_pitch1_1"/>
+  <axis xyz="0 1 0"/>
+  <limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/>
+  <dynamics damping="0.3" friction="0.05"/>
+</joint>
+<joint name="Rigid_4" type="fixed">
+  <origin xyz="${dx_lift_to_wheel_m} 0 0" rpy="0 0 0"/>
+  <parent link="arm_pitch1_1"/>
+  <child link="base2_1"/>
+</joint>
 
-<joint name="wheel_right1" type="continuous"><origin xyz="0.013305 -0.045 -0.06"/><parent link="base1_1"/><child link="wheel_left1_1"/><axis xyz="0.0 -1.0 0.0"/></joint>
-<joint name="wheel_left1" type="continuous"><origin xyz="0.013305 0.05 -0.06"/><parent link="base1_1"/><child link="wheel_right1_1"/><axis xyz="0.0 1.0 0.0"/></joint>
-<joint name="lift1" type="revolute"><origin xyz="0.097014 0.05 -0.046108"/><parent link="base1_1"/><child link="arm_pitch1_1"/><axis xyz="0.0 1.0 0.0"/><limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="steer1" type="revolute"><origin xyz="0.112986 -0.05 0.044108"/><parent link="arm_pitch1_1"/><child link="arm-yaw1_1"/><axis xyz="0.0 0.0 1.0"/><limit lower="-1.5708" upper="1.5708" effort="${servo_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="Rigid_4" type="fixed"><origin xyz="0.115 0.0025 0.002"/><parent link="arm-yaw1_1"/><child link="base3_1"/></joint>
+<!-- Module 2 wheels & Joint 2 (steer2 -> lift2 -> Rigid_5) -->
+<joint name="wheel_left2" type="continuous">
+  <origin xyz="0 ${wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base2_1"/>
+  <child link="wheel_left2_1"/>
+  <axis xyz="0 1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
+<joint name="wheel_right2" type="continuous">
+  <origin xyz="0 ${-wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base2_1"/>
+  <child link="wheel_right2_1"/>
+  <axis xyz="0 -1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
+<joint name="steer2" type="revolute">
+  <origin xyz="${dx_wheel_to_steer_m} 0 0" rpy="0 0 0"/>
+  <parent link="base2_1"/>
+  <child link="arm-yaw2_1"/>
+  <axis xyz="0 0 1"/>
+  <limit lower="-1.5708" upper="1.5708" effort="${steer_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/>
+  <dynamics damping="0.3" friction="0.05"/>
+</joint>
+<joint name="lift2" type="revolute">
+  <origin xyz="${dx_steer_to_lift_m} 0 0" rpy="0 0 0"/>
+  <parent link="arm-yaw2_1"/>
+  <child link="arm_pitch2_1"/>
+  <axis xyz="0 1 0"/>
+  <limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/>
+  <dynamics damping="0.3" friction="0.05"/>
+</joint>
+<joint name="Rigid_5" type="fixed">
+  <origin xyz="${dx_lift_to_wheel_m} 0 0" rpy="0 0 0"/>
+  <parent link="arm_pitch2_1"/>
+  <child link="base3_1"/>
+</joint>
 
-<joint name="wheel_right3" type="continuous"><origin xyz="0.013305 -0.045 -0.06"/><parent link="base3_1"/><child link="wheel_left3_1"/><axis xyz="0.0 -1.0 0.0"/></joint>
-<joint name="wheel_left3" type="continuous"><origin xyz="0.013305 0.05 -0.06"/><parent link="base3_1"/><child link="wheel_right3_1"/><axis xyz="0.0 1.0 0.0"/></joint>
-<joint name="lift3" type="revolute"><origin xyz="0.097014 0.05 -0.046108"/><parent link="base3_1"/><child link="arm_pitch3_1"/><axis xyz="0.0 1.0 0.0"/><limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="steer3" type="revolute"><origin xyz="0.112986 -0.05 0.044108"/><parent link="arm_pitch3_1"/><child link="arm-yaw3_1"/><axis xyz="0.0 0.0 1.0"/><limit lower="-1.5708" upper="1.5708" effort="${servo_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="Rigid_6" type="fixed"><origin xyz="0.115 0.0025 0.002"/><parent link="arm-yaw3_1"/><child link="base4_1"/></joint>
+<!-- Module 3 wheels & Joint 3 (steer3 -> lift3 -> Rigid_6) -->
+<joint name="wheel_left3" type="continuous">
+  <origin xyz="0 ${wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base3_1"/>
+  <child link="wheel_left3_1"/>
+  <axis xyz="0 1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
+<joint name="wheel_right3" type="continuous">
+  <origin xyz="0 ${-wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base3_1"/>
+  <child link="wheel_right3_1"/>
+  <axis xyz="0 -1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
+<joint name="steer3" type="revolute">
+  <origin xyz="${dx_wheel_to_steer_m} 0 0" rpy="0 0 0"/>
+  <parent link="base3_1"/>
+  <child link="arm-yaw3_1"/>
+  <axis xyz="0 0 1"/>
+  <limit lower="-1.5708" upper="1.5708" effort="${steer_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/>
+  <dynamics damping="0.3" friction="0.05"/>
+</joint>
+<joint name="lift3" type="revolute">
+  <origin xyz="${dx_steer_to_lift_m} 0 0" rpy="0 0 0"/>
+  <parent link="arm-yaw3_1"/>
+  <child link="arm_pitch3_1"/>
+  <axis xyz="0 1 0"/>
+  <limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/>
+  <dynamics damping="0.3" friction="0.05"/>
+</joint>
+<joint name="Rigid_6" type="fixed">
+  <origin xyz="${dx_lift_to_wheel_m} 0 0" rpy="0 0 0"/>
+  <parent link="arm_pitch3_1"/>
+  <child link="base_end_1"/>
+</joint>
 
-<joint name="wheel_right4" type="continuous"><origin xyz="0.013305 -0.045 -0.06"/><parent link="base4_1"/><child link="wheel_left4_1"/><axis xyz="0.0 -1.0 0.0"/></joint>
-<joint name="wheel_left4" type="continuous"><origin xyz="0.013305 0.05 -0.06"/><parent link="base4_1"/><child link="wheel_right4_1"/><axis xyz="0.0 1.0 0.0"/></joint>
-<joint name="lift4" type="revolute"><origin xyz="0.097014 0.05 -0.046108"/><parent link="base4_1"/><child link="arm_pitch4_1"/><axis xyz="0.0 1.0 0.0"/><limit lower="-1.5708" upper="1.5708" effort="${lift_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="steer4" type="revolute"><origin xyz="0.112986 -0.05 0.044108"/><parent link="arm_pitch4_1"/><child link="arm-yaw4_1"/><axis xyz="0.0 0.0 1.0"/><limit lower="-1.5708" upper="1.5708" effort="${servo_stall_torque_nm}" velocity="${servo_no_load_speed_rad_s}"/></joint>
-<joint name="Rigid_7" type="fixed"><origin xyz="0.115 0.0025 0.002"/><parent link="arm-yaw4_1"/><child link="base_end_1"/></joint>
+<!-- Module 4 (Head) wheels -->
+<joint name="wheel_left_end" type="continuous">
+  <origin xyz="0 ${wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base_end_1"/>
+  <child link="wheel_left_end_1"/>
+  <axis xyz="0 1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
+<joint name="wheel_right_end" type="continuous">
+  <origin xyz="0 ${-wheel_half_track_m} 0" rpy="0 0 0"/>
+  <parent link="base_end_1"/>
+  <child link="wheel_right_end_1"/>
+  <axis xyz="0 -1 0"/>
+  <dynamics damping="0.05" friction="0.02"/>
+</joint>
 
-<joint name="wheel_right_end" type="continuous"><origin xyz="0.013305 -0.045 -0.06"/><parent link="base_end_1"/><child link="wheel_left_end_1"/><axis xyz="0.0 -1.0 0.0"/></joint>
-<joint name="wheel_left_end" type="continuous"><origin xyz="0.013305 0.05 -0.06"/><parent link="base_end_1"/><child link="wheel_right_end_1"/><axis xyz="0.0 1.0 0.0"/></joint>
-
+<!-- =========================================================================
+     GAZEBO PLUGINS & CONTROLLERS
+     ========================================================================= -->
 
 <gazebo>
   <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
-    <topic>/model/snake/joint_state</topic> 
+    <topic>/model/snake/joint_state</topic>
   </plugin>
 </gazebo>
 
-<xacro:macro name="gz_joint_ctrl" params="name command_effort">
+<xacro:macro name="gz_joint_ctrl" params="name command_effort p_gain i_gain d_gain">
   <gazebo>
     <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
       <joint_name>${name}</joint_name>
       <topic>/model/snake/joint/${name}/cmd_pos</topic>
-      <p_gain>800.0</p_gain>
-      <i_gain>0.1</i_gain>
-      <d_gain>10.0</d_gain>
+      <p_gain>${p_gain}</p_gain>
+      <i_gain>${i_gain}</i_gain>
+      <d_gain>${d_gain}</d_gain>
       <!-- Gazebo has no thermal/current-duration model, so use the actuator's physical peak limit. -->
       <cmd_max>${command_effort}</cmd_max>
       <cmd_min>${-command_effort}</cmd_min>
@@ -239,23 +498,23 @@
   </gazebo>
 </xacro:macro>
 
-<xacro:gz_joint_ctrl name="lift_base" command_effort="${lift_stall_torque_nm}"/><xacro:gz_joint_ctrl name="steer_base" command_effort="${servo_stall_torque_nm}"/>
-<xacro:gz_joint_ctrl name="lift1" command_effort="${lift_stall_torque_nm}"/><xacro:gz_joint_ctrl name="steer1" command_effort="${servo_stall_torque_nm}"/>
-<xacro:gz_joint_ctrl name="lift3" command_effort="${lift_stall_torque_nm}"/><xacro:gz_joint_ctrl name="steer3" command_effort="${servo_stall_torque_nm}"/>
-<xacro:gz_joint_ctrl name="lift4" command_effort="${lift_stall_torque_nm}"/><xacro:gz_joint_ctrl name="steer4" command_effort="${servo_stall_torque_nm}"/>
+<xacro:gz_joint_ctrl name="lift_base" command_effort="${lift_stall_torque_nm}" p_gain="150.0" i_gain="0.05" d_gain="3.0"/><xacro:gz_joint_ctrl name="steer_base" command_effort="${steer_stall_torque_nm}" p_gain="60.0" i_gain="0.0" d_gain="1.5"/>
+<xacro:gz_joint_ctrl name="lift1" command_effort="${lift_stall_torque_nm}" p_gain="150.0" i_gain="0.05" d_gain="3.0"/><xacro:gz_joint_ctrl name="steer1" command_effort="${steer_stall_torque_nm}" p_gain="60.0" i_gain="0.0" d_gain="1.5"/>
+<xacro:gz_joint_ctrl name="lift2" command_effort="${lift_stall_torque_nm}" p_gain="150.0" i_gain="0.05" d_gain="3.0"/><xacro:gz_joint_ctrl name="steer2" command_effort="${steer_stall_torque_nm}" p_gain="60.0" i_gain="0.0" d_gain="1.5"/>
+<xacro:gz_joint_ctrl name="lift3" command_effort="${lift_stall_torque_nm}" p_gain="150.0" i_gain="0.05" d_gain="3.0"/><xacro:gz_joint_ctrl name="steer3" command_effort="${steer_stall_torque_nm}" p_gain="60.0" i_gain="0.0" d_gain="1.5"/>
 
 <xacro:apply_rubber name="wheel_left_start_1"/><xacro:apply_rubber name="wheel_right_start_1"/>
 <xacro:apply_rubber name="wheel_left1_1"/><xacro:apply_rubber name="wheel_right1_1"/>
+<xacro:apply_rubber name="wheel_left2_1"/><xacro:apply_rubber name="wheel_right2_1"/>
 <xacro:apply_rubber name="wheel_left3_1"/><xacro:apply_rubber name="wheel_right3_1"/>
-<xacro:apply_rubber name="wheel_left4_1"/><xacro:apply_rubber name="wheel_right4_1"/>
 <xacro:apply_rubber name="wheel_left_end_1"/><xacro:apply_rubber name="wheel_right_end_1"/>
 
 <xacro:apply_plastic name="base_start_1" color="Grey"/>
 <xacro:apply_plastic name="arm_pitch_start_1" color="Orange"/>
-<xacro:apply_plastic name="arm-yaw_start_1" color="Grey"/>
-<xacro:apply_plastic name="base1_1" color="Grey"/><xacro:apply_plastic name="arm_pitch1_1" color="Orange"/><xacro:apply_plastic name="arm-yaw1_1" color="Grey"/>
-<xacro:apply_plastic name="base3_1" color="Grey"/><xacro:apply_plastic name="arm_pitch3_1" color="Orange"/><xacro:apply_plastic name="arm-yaw3_1" color="Grey"/>
-<xacro:apply_plastic name="base4_1" color="Grey"/><xacro:apply_plastic name="arm_pitch4_1" color="Orange"/><xacro:apply_plastic name="arm-yaw4_1" color="Grey"/>
+<xacro:apply_plastic name="arm-yaw_start_1" color="Orange"/>
+<xacro:apply_plastic name="base1_1" color="Grey"/><xacro:apply_plastic name="arm_pitch1_1" color="Orange"/><xacro:apply_plastic name="arm-yaw1_1" color="Orange"/>
+<xacro:apply_plastic name="base2_1" color="Grey"/><xacro:apply_plastic name="arm_pitch2_1" color="Orange"/><xacro:apply_plastic name="arm-yaw2_1" color="Orange"/>
+<xacro:apply_plastic name="base3_1" color="Grey"/><xacro:apply_plastic name="arm_pitch3_1" color="Orange"/><xacro:apply_plastic name="arm-yaw3_1" color="Orange"/>
 <xacro:apply_plastic name="base_end_1" color="Grey"/>
 
 <xacro:macro name="gz_wheel_ctrl" params="name">
@@ -264,14 +523,15 @@
             name="gz::sim::systems::JointController">
       <joint_name>${name}</joint_name>
       <topic>/model/snake/joint/${name}/cmd_vel</topic>
+      <initial_velocity>0.0</initial_velocity>
     </plugin>
   </gazebo>
 </xacro:macro>
 
 <xacro:gz_wheel_ctrl name="wheel_left_base"/><xacro:gz_wheel_ctrl name="wheel_right_base"/>
 <xacro:gz_wheel_ctrl name="wheel_left1"/><xacro:gz_wheel_ctrl name="wheel_right1"/>
+<xacro:gz_wheel_ctrl name="wheel_left2"/><xacro:gz_wheel_ctrl name="wheel_right2"/>
 <xacro:gz_wheel_ctrl name="wheel_left3"/><xacro:gz_wheel_ctrl name="wheel_right3"/>
-<xacro:gz_wheel_ctrl name="wheel_left4"/><xacro:gz_wheel_ctrl name="wheel_right4"/>
 <xacro:gz_wheel_ctrl name="wheel_left_end"/><xacro:gz_wheel_ctrl name="wheel_right_end"/>
 
 <gazebo>
@@ -292,10 +552,14 @@
   </plugin>
 </gazebo>
 
+<!-- =========================================================================
+     SENSORS (matched to 全体ASSY.step physical positions & orientations)
+     ========================================================================= -->
+
 <xacro:macro name="add_ground_sensors" params="link_name topic_id">
   <gazebo reference="${link_name}">
     <sensor name="lidar_${topic_id}" type="gpu_lidar">
-      <pose>0 0 -0.05 0 1.5708 0</pose>
+      <pose>0 0 -0.025 0 ${half_pi} 0</pose>
       <topic>/model/snake/lidar/${topic_id}</topic>
       <update_rate>10</update_rate>
       <lidar>
@@ -312,9 +576,10 @@
   </gazebo>
 </xacro:macro>
 
-<gazebo reference="base_link">
+<!-- Rear camera on tail (左右1 Copy / カメラ:1): lens face at (-0.1167, 0, -0.001) m from base_start_1, facing -X -->
+<gazebo reference="base_start_1">
   <sensor name="tail_camera" type="camera">
-    <pose>-0.2 0 0.2 0 0.25 0</pose>
+    <pose>-0.1167 0 -0.001 0 0 ${pi_val}</pose>
     <topic>/model/snake/head_camera</topic>
     <always_on>true</always_on>
     <update_rate>30</update_rate>
@@ -327,9 +592,10 @@
   </sensor>
 </gazebo>
 
+<!-- Front camera on head (No.1 / Front / コンポーネント26 + lens): lens face at (+0.1408, 0, +0.1311) m from base_end_1, facing +X -->
 <gazebo reference="base_end_1">
   <sensor name="head_camera" type="camera">
-    <pose>-0.2 0 0.2 0 0.349066 0</pose>
+    <pose>0.1408 0 0.1311 0 0 0</pose>
     <topic>/model/snake/tail_camera</topic>
     <always_on>true</always_on>
     <update_rate>30</update_rate>
@@ -344,28 +610,40 @@
 
 <xacro:add_ground_sensors link_name="base_start_1" topic_id="start"/>
 <xacro:add_ground_sensors link_name="base1_1" topic_id="1"/>
+<xacro:add_ground_sensors link_name="base2_1" topic_id="2"/>
 <xacro:add_ground_sensors link_name="base3_1" topic_id="3"/>
-<xacro:add_ground_sensors link_name="base4_1" topic_id="4"/>
 <xacro:add_ground_sensors link_name="base_end_1" topic_id="end"/>
 
+<!-- Livox Mid-360 on head (No.1 / Front / mid-360S): dome center at (+0.1691, 0, +0.0789) m from base_end_1, dome axis +X -->
 <joint name="end_lidar_joint" type="fixed">
   <parent link="base_end_1"/>
   <child link="end_lidar_link"/>
-  <origin xyz="0.1 0 0.1" rpy="0 1.5708 0"/>
+  <origin xyz="0.1691 0 0.0789" rpy="0 ${half_pi} 0"/>
 </joint>
 
 <link name="end_lidar_link">
   <visual>
-    <geometry><cylinder radius="0.05" length="0.03"/></geometry>
-    <material name="Black"><color rgba="0 0 0 1"/></material>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="package://snake_description/meshes/v2_lidar_mid360.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="Black"><color rgba="0.12 0.12 0.12 1"/></material>
   </visual>
+  <collision>
+    <origin xyz="0 0 -0.0056" rpy="0 0 0"/>
+    <geometry>
+      <cylinder radius="0.0325" length="0.0613"/>
+    </geometry>
+  </collision>
   <inertial>
+    <origin xyz="0 0 -0.0056" rpy="0 0 0"/>
     <mass value="${lidar_mass_kg}"/>
-    <inertia ixx="1e-4" ixy="0" ixz="0" iyy="1e-4" iyz="0" izz="1e-4"/>
+    <inertia ixx="1.53e-4" ixy="0" ixz="0" iyy="1.53e-4" iyz="0" izz="1.40e-4"/>
   </inertial>
 </link>
 
 <gazebo reference="end_lidar_link">
+  <material>Gazebo/Black</material>
   <sensor name="livox_mid360" type="gpu_lidar">
     <pose>0 0 0 0 0 0</pose>
     <topic>/model/snake/lidar</topic>

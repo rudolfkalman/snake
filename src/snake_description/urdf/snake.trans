@@ -111,50 +111,6 @@
   </actuator>
 </transmission>
 
-<transmission name="wheel_right4_tran">
-  <type>transmission_interface/SimpleTransmission</type>
-  <joint name="wheel_right4">
-    <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
-  </joint>
-  <actuator name="wheel_right4_actr">
-    <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
-    <mechanicalReduction>1</mechanicalReduction>
-  </actuator>
-</transmission>
-
-<transmission name="wheel_left4_tran">
-  <type>transmission_interface/SimpleTransmission</type>
-  <joint name="wheel_left4">
-    <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
-  </joint>
-  <actuator name="wheel_left4_actr">
-    <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
-    <mechanicalReduction>1</mechanicalReduction>
-  </actuator>
-</transmission>
-
-<transmission name="lift4_tran">
-  <type>transmission_interface/SimpleTransmission</type>
-  <joint name="lift4">
-    <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
-  </joint>
-  <actuator name="lift4_actr">
-    <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
-    <mechanicalReduction>1</mechanicalReduction>
-  </actuator>
-</transmission>
-
-<transmission name="steer4_tran">
-  <type>transmission_interface/SimpleTransmission</type>
-  <joint name="steer4">
-    <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
-  </joint>
-  <actuator name="steer4_actr">
-    <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface>
-    <mechanicalReduction>1</mechanicalReduction>
-  </actuator>
-</transmission>
-
 <transmission name="wheel_right3_tran">
   <type>transmission_interface/SimpleTransmission</type>
   <joint name="wheel_right3">
