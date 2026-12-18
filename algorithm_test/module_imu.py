@@ -17,7 +17,6 @@ MODULE_LINK_NAMES = (
     "base_start_1",
     "base1_1",
     "base3_1",
-    "base4_1",
     "base_end_1",
 )
 

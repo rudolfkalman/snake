@@ -8,12 +8,8 @@ RUN apt-get update && apt-get install -y \
     python3-full \
     python3-venv \
     python3-pip \
-    ffmpeg \
-    build-essential \
-    cmake \
-    libpcl-dev \
-    ros-jazzy-pcl-conversions \
-    ros-jazzy-rosidl-default-generators \
+    python3-opencv \
+    python3-pyqt5 \
     ros-jazzy-cartographer \
     ros-jazzy-cartographer-ros \
     ros-jazzy-cartographer-rviz \
@@ -66,3 +62,4 @@ RUN sudo sh -c 'echo "deb http://packages.osrfoundation.org/gazebo/ubuntu-stable
  && sudo apt-get -y install libgz-tools2-dev \
  && sudo apt -y upgrade \
  && sudo rm -rf /var/lib/apt/lists/*
+

@@ -9,7 +9,7 @@ snake_bringup.launch.py の JSP 版です。GUI のスライダーで決めた l
 - snake_controller と joy_node は起動しない。snake_controller も steer / lift に
   指令を出すため、同時に動かすと指令が競合する。
 - jsp_gui の値は /joint_states_ideal に出る。rsp_ideal が ideal/ の TF に変換し、
-  jsp_gui_bridge（sim_snake_teleop）が lift* だけを
+  jsp_gui_bridge（sim_snake_teleop）が lift* / steer* を
   /model/snake/joint/<joint>/cmd_pos へ転送する。
 - 車輪には指令を送らない（Gazebo 側の速度指令は 0 rad/s のまま）。GUI の車輪
   スライダーは ideal/ 系の TF にだけ反映され、Gazebo の機体は動かない。
@@ -24,22 +24,23 @@ from launch.actions import (
     IncludeLaunchDescription,
     SetEnvironmentVariable,
 )
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 # GUI から Gazebo へ転送する関節名の接頭辞
-JSP_JOINT_PREFIXES = ['lift']
+JSP_JOINT_PREFIXES = ['lift', 'steer']
 
 BODY_JOINTS = [
-    'lift_base', 'steer_base', 'lift1', 'steer1',
-    'lift3', 'steer3', 'lift4', 'steer4',
+    'lift_base', 'steer_base', 'lift1', 'steer1', 'lift2', 'steer2',
+    'lift3', 'steer3',
 ]
 WHEEL_JOINTS = [
     'wheel_left_base', 'wheel_right_base', 'wheel_left1', 'wheel_right1',
-    'wheel_left3', 'wheel_right3',
-    'wheel_left4', 'wheel_right4', 'wheel_left_end', 'wheel_right_end',
+    'wheel_left2', 'wheel_right2', 'wheel_left3', 'wheel_right3',
+    'wheel_left_end', 'wheel_right_end',
 ]
 
 
@@ -48,7 +49,6 @@ def generate_launch_description():
     xacro_file = os.path.join(pkg_description, 'urdf', 'snake.xacro')
     world_file = os.path.join(pkg_description, 'worlds', 'world.sdf')
     rviz_config = os.path.join(pkg_description, 'config', 'snake.rviz')
-    gui_config_path = os.path.join(pkg_description, 'config', 'gz_config.config')
 
     spawn_x = LaunchConfiguration('spawn_x')
     spawn_y = LaunchConfiguration('spawn_y')
@@ -73,7 +73,7 @@ def generate_launch_description():
             )
         ]),
         launch_arguments={
-            'gz_args': f'-r {world_file} --gui-config {gui_config_path} '
+            'gz_args': f'-r -s {world_file}'
         }.items(),
     )
 
@@ -99,10 +99,11 @@ def generate_launch_description():
         )
 
     return LaunchDescription([
-        DeclareLaunchArgument('spawn_x', default_value='8.0'),
-        DeclareLaunchArgument('spawn_y', default_value='-0.8'),
-        DeclareLaunchArgument('spawn_z', default_value='1.5'),
-        DeclareLaunchArgument('spawn_yaw', default_value='3.14159'),
+        DeclareLaunchArgument('show_rviz', default_value='false'),
+        DeclareLaunchArgument('spawn_x', default_value='-2.90'),
+        DeclareLaunchArgument('spawn_y', default_value='0.223'),
+        DeclareLaunchArgument('spawn_z', default_value='0.02'),
+        DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
         set_gz_resource_path,
         gazebo,
 
@@ -178,8 +179,8 @@ def generate_launch_description():
             package='tf2_ros',
             executable='static_transform_publisher',
             arguments=[
-                '0.1', '0', '0.1', '0', '1.57079', '0',
-                'snake/arm-yaw4_1', 'snake/arm-yaw4_1/livox_mid360',
+                '0.2586', '0', '0.0789', '0', '1.5707963', '0',
+                'snake/arm_pitch3_1', 'snake/arm_pitch3_1/livox_mid360',
             ],
         ),
 
@@ -189,6 +190,7 @@ def generate_launch_description():
             executable='rviz2',
             arguments=['-d', rviz_config] if os.path.exists(rviz_config) else [],
             parameters=[{'use_sim_time': True}],
+            condition=IfCondition(LaunchConfiguration('show_rviz')),
         ),
 
         # --- JSP 復活：GUI のスライダーで関節角を決める ---
@@ -203,7 +205,7 @@ def generate_launch_description():
             remappings=[('/joint_states', '/joint_states_ideal')],
         ),
 
-        # GUI の lift だけを Gazebo の位置指令へ転送する
+        # GUI の lift / steer を Gazebo の位置指令へ転送する
         Node(
             package='sim_snake_teleop',
             executable='sim_snake_teleop',

@@ -4,9 +4,6 @@
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
     <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"/>
-    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
-      <render_engine>ogre2</render_engine>
-    </plugin>
 
     <physics name='1ms' type='ignored'>
       <max_step_size>0.001</max_step_size>
@@ -21,7 +18,7 @@
     <scene>
       <ambient>0.4 0.4 0.4 1</ambient>
       <background>0.7 0.7 0.7 1</background>
-      <shadows>true</shadows>
+      <shadows>false</shadows>
     </scene>
 
     <include>
@@ -36,7 +33,7 @@
         <visual name='field_visual'>
           <geometry>
             <mesh>
-              <uri>model://snake_description/meshes/field.stl</uri>
+              <uri>file:///home/ubuntu/project/src/snake_description/meshes/field_no_stairs.stl</uri>
               <scale>0.001 0.001 0.001</scale>
             </mesh>
           </geometry>
@@ -48,7 +45,7 @@
         <collision name='field_collision'>
           <geometry>
             <mesh>
-              <uri>model://snake_description/meshes/field.stl</uri>
+              <uri>file:///home/ubuntu/project/src/snake_description/meshes/field_no_stairs.stl</uri>
               <scale>0.001 0.001 0.001</scale>
             </mesh>
           </geometry>
@@ -56,26 +53,208 @@
       </link>
     </model>
 
+    <model name='new_stairs'>
+      <static>true</static>
+      <link name='stairs_link'>
+        <visual name='step_1_visual'>
+          <pose>-1.093461 0.223 0.0685 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.137</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+        <collision name='step_1_collision'>
+          <pose>-1.093461 0.223 0.0685 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.137</size>
+            </box>
+          </geometry>
+        </collision>
+
+        <visual name='step_2_visual'>
+          <pose>-0.816333 0.223 0.1485 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.297</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+        <collision name='step_2_collision'>
+          <pose>-0.816333 0.223 0.1485 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.297</size>
+            </box>
+          </geometry>
+        </collision>
+
+        <visual name='step_3_visual'>
+          <pose>-0.539205 0.223 0.2285 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.457</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+        <collision name='step_3_collision'>
+          <pose>-0.539205 0.223 0.2285 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.457</size>
+            </box>
+          </geometry>
+        </collision>
+
+        <visual name='step_4_visual'>
+          <pose>-0.262077 0.223 0.3085 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.617</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+        <collision name='step_4_collision'>
+          <pose>-0.262077 0.223 0.3085 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.617</size>
+            </box>
+          </geometry>
+        </collision>
+
+        <visual name='step_5_visual'>
+          <pose>0.015052 0.223 0.3885 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.777</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+        <collision name='step_5_collision'>
+          <pose>0.015052 0.223 0.3885 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.777</size>
+            </box>
+          </geometry>
+        </collision>
+
+        <visual name='step_6_visual'>
+          <pose>0.292180 0.223 0.4685 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.937</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+        <collision name='step_6_collision'>
+          <pose>0.292180 0.223 0.4685 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 0.937</size>
+            </box>
+          </geometry>
+        </collision>
+
+        <visual name='step_7_visual'>
+          <pose>0.569308 0.223 0.5485 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 1.097</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+        <collision name='step_7_collision'>
+          <pose>0.569308 0.223 0.5485 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 1.097</size>
+            </box>
+          </geometry>
+        </collision>
+
+        <visual name='step_8_visual'>
+          <pose>0.846436 0.223 0.6285 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 1.257</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+        <collision name='step_8_collision'>
+          <pose>0.846436 0.223 0.6285 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.277128 0.620 1.257</size>
+            </box>
+          </geometry>
+        </collision>
+
+        <visual name='step_9_visual'>
+          <pose>1.122500 0.223 0.7085 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.275000 0.620 1.417</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+        <collision name='step_9_collision'>
+          <pose>1.122500 0.223 0.7085 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.275000 0.620 1.417</size>
+            </box>
+          </geometry>
+        </collision>
+      </link>
+    </model>
+
     <light name='sun' type='directional'>
       <pose>0 0 10 0 0 0</pose>
-      <cast_shadows>true</cast_shadows>
+      <cast_shadows>false</cast_shadows>
       <intensity>1</intensity>
       <direction>-0.5 0.1 -0.9</direction>
       <diffuse>0.8 0.8 0.8 1</diffuse>
-      <specular>0.2 0.2 0.2 1</specular>
+      <specular>0 0 0 1</specular>
     </light>
 
-    <light name='pointlight' type='point'>
-      <pose>-0.3417 -0.1637 2 0 0 0</pose>
-      <intensity>1</intensity>
-      <diffuse>0.5 0.5 0.5 1</diffuse>
-      <specular>0.5 0.5 0.5 1</specular>
-      <attenuation>
-        <range>4</range>
-        <linear>0.5</linear>
-        <constant>0.9</constant>
-        <quadratic>0.01</quadratic>
-      </attenuation>
-    </light>
   </world>
 </sdf>
