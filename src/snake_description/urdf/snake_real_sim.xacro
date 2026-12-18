@@ -1,0 +1,180 @@
+<?xml version="1.0"?>
+<robot name="snake_real_sim" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Gazebo model built from the real robot's link meshes and joint layout.
+       Masses are first-pass estimates: 1.2 kg/module plus 0.7 kg at the head. -->
+  <xacro:arg name="livox_x" default="0.0"/>
+  <xacro:arg name="livox_y" default="0.0"/>
+  <xacro:arg name="livox_z" default="0.0"/>
+  <xacro:arg name="livox_roll" default="1.5707963267948966"/>
+  <xacro:arg name="livox_pitch" default="0.0"/>
+  <xacro:arg name="livox_yaw" default="1.5707963267948966"/>
+
+  <xacro:property name="tire_friction" value="0.9"/>
+  <xacro:property name="plastic_friction" value="0.5"/>
+  <xacro:property name="lift_effort" value="11.77"/>
+  <xacro:property name="steer_effort" value="5.88"/>
+
+  <xacro:macro name="mesh_box_link" params="name mesh mass cx cy cz sx sy sz ixx iyy izz color">
+    <link name="${name}">
+      <inertial>
+        <origin xyz="${cx} ${cy} ${cz}"/>
+        <mass value="${mass}"/>
+        <inertia ixx="${ixx}" ixy="0" ixz="0" iyy="${iyy}" iyz="0" izz="${izz}"/>
+      </inertial>
+      <visual>
+        <geometry><mesh filename="package://snake_description_real/meshes/${mesh}.stl"/></geometry>
+        <material name="${color}"><color rgba="0.72 0.76 0.80 1"/></material>
+      </visual>
+      <collision>
+        <origin xyz="${cx} ${cy} ${cz}"/>
+        <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
+      </collision>
+    </link>
+  </xacro:macro>
+
+  <!-- Module 1 is base_link. The 0.7 kg lump is its LiDAR, two MG996R and mounts. -->
+  <xacro:mesh_box_link name="base_link" mesh="base_link" mass="1.8"
+    cx="0.0327" cy="0.0002" cz="0.0866" sx="0.2854" sy="0.107" sz="0.181"
+    ixx="0.0056" iyy="0.0137" izz="0.0148" color="body"/>
+
+  <!-- The four articulated modules share the 1.2 kg estimate across pitch link,
+       body link and wheel assembly. Their CAD meshes are the physical export. -->
+  <xacro:mesh_box_link name="pitch_link_1" mesh="pitch_link_1" mass="0.1"
+    cx="-0.0498" cy="-0.0077" cz="0.0060" sx="0.1535" sy="0.1291" sz="0.0619"
+    ixx="0.00015" iyy="0.00023" izz="0.00023" color="joint1"/>
+  <xacro:mesh_box_link name="yaw_link_1" mesh="yaw_link_1" mass="1.0"
+    cx="-0.0993" cy="0" cz="-0.0207" sx="0.2435" sy="0.101" sz="0.0648"
+    ixx="0.0014" iyy="0.0052" izz="0.0058" color="body1"/>
+  <xacro:mesh_box_link name="pitch_link_2" mesh="pitch_link_2" mass="0.1"
+    cx="-0.0498" cy="0.0077" cz="0.0060" sx="0.1535" sy="0.1291" sz="0.0619"
+    ixx="0.00015" iyy="0.00023" izz="0.00023" color="joint2"/>
+  <xacro:mesh_box_link name="yaw_link_2" mesh="yaw_link_2" mass="1.0"
+    cx="-0.0993" cy="0" cz="-0.0324" sx="0.2435" sy="0.101" sz="0.0648"
+    ixx="0.0014" iyy="0.0052" izz="0.0058" color="body2"/>
+  <xacro:mesh_box_link name="pitch_link_3" mesh="pitch_link_3" mass="0.1"
+    cx="-0.0498" cy="-0.0103" cz="0.0060" sx="0.1535" sy="0.1291" sz="0.0619"
+    ixx="0.00015" iyy="0.00023" izz="0.00023" color="joint3"/>
+  <xacro:mesh_box_link name="yaw_link_3" mesh="yaw_link_3" mass="1.0"
+    cx="-0.0993" cy="0" cz="-0.0324" sx="0.2435" sy="0.101" sz="0.0648"
+    ixx="0.0014" iyy="0.0052" izz="0.0058" color="body3"/>
+  <xacro:mesh_box_link name="pitch_link_4" mesh="pitch_link_4" mass="0.1"
+    cx="-0.0498" cy="0.0103" cz="0.0060" sx="0.1535" sy="0.1291" sz="0.0619"
+    ixx="0.00015" iyy="0.00023" izz="0.00023" color="joint4"/>
+  <xacro:mesh_box_link name="yaw_link_4" mesh="yaw_link_4" mass="1.0"
+    cx="-0.1004" cy="0" cz="-0.0128" sx="0.2457" sy="0.104" sz="0.1036"
+    ixx="0.0018" iyy="0.0055" izz="0.0060" color="body4"/>
+
+  <!-- Each wheel mesh is shown from CAD; a cylinder is used for stable contact. -->
+  <xacro:macro name="wheel_link" params="index">
+    <link name="axle_link_${index}">
+      <inertial>
+        <origin xyz="0 0.044 0"/>
+        <mass value="0.1"/>
+        <inertia ixx="0.0003" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0003"/>
+      </inertial>
+      <visual><geometry><mesh filename="package://snake_description_real/meshes/axle_link_${index}.stl"/></geometry>
+        <material name="wheel"><color rgba="0.15 0.15 0.15 1"/></material></visual>
+      <collision><origin xyz="0 0.044 0" rpy="1.57079632679 0 0"/>
+        <geometry><cylinder radius="0.04" length="0.08"/></geometry></collision>
+    </link>
+    <gazebo reference="axle_link_${index}">
+      <mu1>${tire_friction}</mu1><mu2>${tire_friction}</mu2>
+      <kp>1000000</kp><kd>100</kd><minDepth>0.001</minDepth>
+    </gazebo>
+  </xacro:macro>
+  <xacro:wheel_link index="1"/><xacro:wheel_link index="2"/>
+  <xacro:wheel_link index="3"/><xacro:wheel_link index="4"/>
+  <xacro:wheel_link index="5"/>
+
+  <!-- Physical joint origins/axes copied from snake_description_real/snake_ros.urdf. -->
+  <joint name="pitch_joint_1" type="revolute"><parent link="base_link"/><child link="pitch_link_1"/>
+    <origin xyz="-0.085 0.0245 0.025"/><axis xyz="0 -1 0"/><limit lower="-1.57079632679" upper="1.57079632679" effort="${lift_effort}" velocity="1.0"/></joint>
+  <joint name="yaw_joint_1" type="revolute"><parent link="pitch_link_1"/><child link="yaw_link_1"/>
+    <origin xyz="-0.11647396024 -0.025033 0.0277001572878"/><axis xyz="0 0 1"/><limit lower="-1.57079632679" upper="1.57079632679" effort="${steer_effort}" velocity="1.0"/></joint>
+  <joint name="pitch_joint_2" type="revolute"><parent link="yaw_link_1"/><child link="pitch_link_2"/>
+    <origin xyz="-0.196022284767 -0.0244966235815 -0.0281"/><axis xyz="0 1 0"/><limit lower="-1.57079632679" upper="1.57079632679" effort="${lift_effort}" velocity="1.0"/></joint>
+  <joint name="yaw_joint_2" type="revolute"><parent link="pitch_link_2"/><child link="yaw_link_2"/>
+    <origin xyz="-0.1165 0.025033 0.0398"/><axis xyz="0 0 1"/><limit lower="-1.57079632679" upper="1.57079632679" effort="${steer_effort}" velocity="1.0"/></joint>
+  <joint name="pitch_joint_3" type="revolute"><parent link="yaw_link_2"/><child link="pitch_link_3"/>
+    <origin xyz="-0.196022284767 0.0270533764185 -0.0398"/><axis xyz="0 -1 0"/><limit lower="-1.57079632679" upper="1.57079632679" effort="${lift_effort}" velocity="1.0"/></joint>
+  <joint name="yaw_joint_3" type="revolute"><parent link="pitch_link_3"/><child link="yaw_link_3"/>
+    <origin xyz="-0.1165 -0.027583 0.0398"/><axis xyz="0 0 1"/><limit lower="-1.57079632679" upper="1.57079632679" effort="${steer_effort}" velocity="1.0"/></joint>
+  <joint name="pitch_joint_4" type="revolute"><parent link="yaw_link_3"/><child link="pitch_link_4"/>
+    <origin xyz="-0.196022284767 -0.0270466235815 -0.0398"/><axis xyz="0 1 0"/><limit lower="-1.57079632679" upper="1.57079632679" effort="${lift_effort}" velocity="1.0"/></joint>
+  <joint name="yaw_joint_4" type="revolute"><parent link="pitch_link_4"/><child link="yaw_link_4"/>
+    <origin xyz="-0.1165 0.027583 0.0398"/><axis xyz="0 0 1"/><limit lower="-1.57079632679" upper="1.57079632679" effort="${steer_effort}" velocity="1.0"/></joint>
+
+  <joint name="wheel_joint_1" type="continuous"><parent link="base_link"/><child link="axle_link_1"/><origin xyz="0.0045 -0.0435 0.025"/><axis xyz="0 -1 0"/></joint>
+  <joint name="wheel_joint_2" type="continuous"><parent link="yaw_link_1"/><child link="axle_link_2"/><origin xyz="-0.106522284767 -0.0434966235815 -0.0281"/><axis xyz="0 -1 0"/></joint>
+  <joint name="wheel_joint_3" type="continuous"><parent link="yaw_link_2"/><child link="axle_link_3"/><origin xyz="-0.106522284767 -0.0434966235815 -0.0398"/><axis xyz="0 -1 0"/></joint>
+  <joint name="wheel_joint_4" type="continuous"><parent link="yaw_link_3"/><child link="axle_link_4"/><origin xyz="-0.106522284767 -0.0434966235815 -0.0398"/><axis xyz="0 -1 0"/></joint>
+  <joint name="wheel_joint_5" type="continuous"><parent link="yaw_link_4"/><child link="axle_link_5"/><origin xyz="-0.1065 -0.0435 -0.0396000911503"/><axis xyz="0 -1 0"/></joint>
+
+  <link name="livox_frame"/>
+  <joint name="livox_mount_joint" type="fixed"><parent link="base_link"/><child link="livox_frame"/>
+    <origin xyz="$(arg livox_x) $(arg livox_y) $(arg livox_z)"
+      rpy="$(arg livox_roll) $(arg livox_pitch) $(arg livox_yaw)"/></joint>
+
+  <gazebo>
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+      <topic>/model/snake/joint_state</topic>
+    </plugin>
+    <plugin filename="gz-sim-pose-publisher-system" name="gz::sim::systems::PosePublisher">
+      <publish_link_pose>true</publish_link_pose><publish_nested_model_pose>true</publish_nested_model_pose>
+      <use_pose_vector_msg>true</use_pose_vector_msg><static_publisher>false</static_publisher>
+      <static_update_frequency>50</static_update_frequency>
+    </plugin>
+  </gazebo>
+
+  <xacro:macro name="position_controller" params="joint effort">
+    <gazebo><plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>${joint}</joint_name><topic>/model/snake/joint/${joint}/cmd_pos</topic>
+      <p_gain>800</p_gain><i_gain>0.1</i_gain><d_gain>10</d_gain>
+      <cmd_max>${effort}</cmd_max><cmd_min>${-effort}</cmd_min>
+    </plugin></gazebo>
+  </xacro:macro>
+  <xacro:position_controller joint="pitch_joint_1" effort="${lift_effort}"/>
+  <xacro:position_controller joint="pitch_joint_2" effort="${lift_effort}"/>
+  <xacro:position_controller joint="pitch_joint_3" effort="${lift_effort}"/>
+  <xacro:position_controller joint="pitch_joint_4" effort="${lift_effort}"/>
+  <xacro:position_controller joint="yaw_joint_1" effort="${steer_effort}"/>
+  <xacro:position_controller joint="yaw_joint_2" effort="${steer_effort}"/>
+  <xacro:position_controller joint="yaw_joint_3" effort="${steer_effort}"/>
+  <xacro:position_controller joint="yaw_joint_4" effort="${steer_effort}"/>
+
+  <xacro:macro name="wheel_controller" params="joint">
+    <gazebo><plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+      <joint_name>${joint}</joint_name><topic>/model/snake/joint/${joint}/cmd_vel</topic>
+    </plugin></gazebo>
+  </xacro:macro>
+  <xacro:wheel_controller joint="wheel_joint_1"/><xacro:wheel_controller joint="wheel_joint_2"/>
+  <xacro:wheel_controller joint="wheel_joint_3"/><xacro:wheel_controller joint="wheel_joint_4"/>
+  <xacro:wheel_controller joint="wheel_joint_5"/>
+
+  <gazebo reference="livox_frame">
+    <sensor name="livox_mid360" type="gpu_lidar">
+      <topic>/model/snake/lidar/points</topic><update_rate>10</update_rate><visualize>false</visualize>
+      <lidar><scan><horizontal><samples>400</samples><resolution>1</resolution><min_angle>-3.141592</min_angle><max_angle>3.141592</max_angle></horizontal>
+        <vertical><samples>64</samples><resolution>1</resolution><min_angle>-0.125</min_angle><max_angle>0.903</max_angle></vertical></scan>
+        <range><min>0.1</min><max>40</max></range></lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- Forward-facing simulation camera. The rear camera is intentionally omitted. -->
+  <gazebo reference="base_link">
+    <sensor name="front_camera" type="camera">
+      <!-- Move the optical origin beyond the nose so the head shell cannot
+           occlude the camera's forward view. Local +X is the CAD front. -->
+      <pose>0.30 0 0.15 0 0 0</pose>
+      <topic>/model/snake/front_camera/image</topic>
+      <update_rate>20</update_rate>
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <camera>
+        <horizontal_fov>1.0472</horizontal_fov>
+        <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+        <clip><near>0.05</near><far>40</far></clip>
+      </camera>
+    </sensor>
+  </gazebo>
+</robot>
